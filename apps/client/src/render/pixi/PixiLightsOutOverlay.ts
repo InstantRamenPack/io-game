@@ -63,6 +63,7 @@ export class PixiLightsOutOverlay {
   private lastShadowResolution = -1;
   private lastShadowBlockers: readonly VisibilityBlockerShape[] | null = null;
   private lastShadowInputs: number[] = [];
+  private warmedUp = false;
 
   constructor() {
     this.blockerBatchRoot.cullable = false;
@@ -76,9 +77,57 @@ export class PixiLightsOutOverlay {
     this.container.visible = false;
   }
 
-  public warmUp(): void {
+  public warmUp(app: Application): void {
+    if (this.warmedUp) return;
     if (this.darknessOverlay.texture === Texture.EMPTY) {
       this.darknessOverlay.texture = createLightsOutDarknessTexture();
+    }
+
+    // Creating a canvas texture alone leaves GPU upload, render-target allocation,
+    // and the shadow/erase draw paths deferred until the first dark frame.
+    const center = { x: app.screen.width / 2, y: app.screen.height / 2 };
+    const target = RenderTexture.create({ width: 1, height: 1 });
+    try {
+      this.update(
+        app,
+        { center, radius: LIGHTS_OUT_FADE_END_RADIUS, restricted: true },
+        [
+          {
+            kind: "rects",
+            sourceEntityId: -1,
+            rects: [
+              {
+                minX: center.x + 40,
+                minY: center.y - 20,
+                maxX: center.x + 80,
+                maxY: center.y + 20,
+              },
+            ],
+          },
+          {
+            kind: "circle",
+            sourceEntityId: -2,
+            centerX: center.x - 60,
+            centerY: center.y,
+            radius: 20,
+          },
+        ],
+        (_app, x, y) => ({ x, y }),
+        1,
+      );
+      // Exercise the real sprite/graphics pipeline without flashing darkness onscreen.
+      app.renderer.render({
+        container: this.container,
+        target,
+        clear: true,
+        clearColor: TRANSPARENT_CLEAR,
+      });
+      this.warmedUp = true;
+    } finally {
+      this.container.visible = false;
+      this.lastShadowBlockers = null;
+      this.lastShadowInputs = [];
+      target.destroy(true);
     }
   }
 
