@@ -1,3 +1,4 @@
+import { getLobbyPhase, type LobbyPhase } from "@shared/net/lobbyState.ts";
 import type {
   PerformanceRateState,
   PointerInput,
@@ -49,6 +50,16 @@ type ActionPayload = ActionMessage extends infer Message
     : never
   : never;
 
+type ClientSession =
+  | { kind: "stopped" }
+  | { kind: "preview" }
+  | { kind: "joining"; playerName: string }
+  | { kind: "ready"; playerEntityId: number; worldId?: string };
+
+type FrameLoop =
+  | { kind: "stopped" }
+  | { kind: "running"; frameId: number; lastFrameTimeMs: number | null };
+
 /**
  * Coordinates the client runtime while gameplay concerns live in focused
  * modules for session lifecycle, action dispatch, pointer aim, prediction, and
@@ -61,21 +72,18 @@ export class GameClient {
   public readonly gameConfig: GameConfig;
   public readonly interpolator: Interpolator;
 
-  private inputBound = false;
+  private inputBinding: "unbound" | "bound" = "unbound";
   private pointerActionHandler?: (pointer: PointerInput) => boolean;
-  private animationFrameId: number | undefined;
-  private lastAnimationFrameTime: number | undefined;
+  private frameLoop: FrameLoop = { kind: "stopped" };
   private readonly rateMonitor = new ClientRateMonitor();
   private readonly heldAttackController = new HeldAttackController({
     tickRate: () =>
       this.gameConfig.tickRate * this.gameConfig.simulationSpeedMultiplier,
   });
-  private started = false;
-  private sessionReady = false;
-  private pendingPlayerName: string | null = null;
-  private currentWorldId: string | undefined;
+  private session: ClientSession = { kind: "stopped" };
   private spectateEntityId: number | null = null;
   private lobbyState: LobbyStateMessage | undefined;
+  private lobbyPhase: LobbyPhase = { kind: "playground" };
   private latestExtractionState: ExtractionSnapshot | null = null;
   private latestInfrastructureState: InfrastructureSnapshot = {
     energyActive: true,
@@ -88,7 +96,11 @@ export class GameClient {
     alive: boolean;
   }> = [];
   public worldState: ClientWorldState | undefined;
-  public playerEntityId: number | undefined;
+  public get playerEntityId(): number | undefined {
+    return this.session.kind === "ready"
+      ? this.session.playerEntityId
+      : undefined;
+  }
   private readonly pointerAimController = new PointerAimController();
   private readonly placementPreviewController =
     new PlacementPreviewController();
@@ -157,11 +169,11 @@ export class GameClient {
   }
 
   public bindInput(targetElement: HTMLElement | Window): void {
-    if (this.inputBound) {
+    if (this.inputBinding === "bound") {
       return;
     }
     this.inputManager.bind(targetElement);
-    this.inputBound = true;
+    this.inputBinding = "bound";
   }
 
   public onSessionReady(handler: () => void): void {
@@ -173,7 +185,7 @@ export class GameClient {
   }
 
   public isSessionReady(): boolean {
-    return this.sessionReady;
+    return this.session.kind === "ready";
   }
 
   public isTransportConnected(): boolean {
@@ -195,9 +207,7 @@ export class GameClient {
   }
 
   public isInActiveMatch(): boolean {
-    return (
-      this.lobbyState?.inLobby === true && this.lobbyState.startedAtMs != null
-    );
+    return this.lobbyPhase.kind === "running";
   }
 
   public getSpectateTargetName(): string | null {
@@ -259,7 +269,7 @@ export class GameClient {
     this.renderer.invalidateViewRectCache();
     this.pointerAimController.bind({
       renderer: this.renderer,
-      isStarted: () => this.started,
+      isStarted: () => this.session.kind !== "stopped",
       getPlayerPose: () => this.getLocalPlayerVisualPose(),
       handlePointerInput: (pointer) =>
         this.pointerActionHandler?.(pointer) ?? false,
@@ -476,10 +486,15 @@ export class GameClient {
   }
 
   public start(url: string, connectOptions: { playerName: string }): void {
-    if (this.started && !this.isSessionReady()) {
+    if (this.session.kind !== "stopped" && !this.isSessionReady()) {
       this.resetSessionState(true);
     }
-    if (!this.beginSession()) {
+    if (
+      !this.beginSession({
+        kind: "joining",
+        playerName: connectOptions.playerName,
+      })
+    ) {
       return;
     }
 
@@ -487,7 +502,6 @@ export class GameClient {
     this.worldState = new ClientWorldState(
       this.gameConfig.interpolation.historySize,
     );
-    this.pendingPlayerName = connectOptions.playerName;
     this.startFrameLoop();
 
     this.networkClient.connect(url, {
@@ -497,7 +511,7 @@ export class GameClient {
   }
 
   public startLobbyPreview(url: string): void {
-    if (!this.beginSession()) {
+    if (!this.beginSession({ kind: "preview" })) {
       return;
     }
 
@@ -505,7 +519,6 @@ export class GameClient {
     this.worldState = new ClientWorldState(
       this.gameConfig.interpolation.historySize,
     );
-    this.pendingPlayerName = null;
     this.startFrameLoop();
     this.renderer.setPlaygroundMode(true);
 
@@ -608,27 +621,26 @@ export class GameClient {
   }
 
   public onWelcome(entityId: number, worldId?: string): void {
-    if (this.isSessionReady()) {
-      const samePlayer = this.playerEntityId === entityId;
+    const previous = this.session;
+    if (previous.kind === "ready") {
+      const samePlayer = previous.playerEntityId === entityId;
       const worldChanged =
-        worldId !== undefined && this.currentWorldId !== undefined
-          ? worldId !== this.currentWorldId
+        worldId !== undefined && previous.worldId !== undefined
+          ? worldId !== previous.worldId
           : !samePlayer;
       if (!worldChanged) {
-        if (worldId !== undefined) {
-          this.currentWorldId = worldId;
-        }
+        if (worldId !== undefined) this.session = { ...previous, worldId };
         return;
       }
       this.resetForInstanceMigration();
     }
 
-    if (worldId !== undefined) {
-      this.currentWorldId = worldId;
-    }
-    this.playerEntityId = entityId;
-    this.sessionReady = true;
-    this.pendingPlayerName = null;
+    this.session = {
+      kind: "ready",
+      playerEntityId: entityId,
+      worldId:
+        worldId ?? (previous.kind === "ready" ? previous.worldId : undefined),
+    };
     this.presentationSink.setPlayerEntityId(entityId);
     this.renderer.setPlaygroundMode(!this.isInActiveMatch());
     for (const sessionReadyHandler of this.sessionReadyHandlers) {
@@ -734,42 +746,37 @@ export class GameClient {
   }
 
   private startFrameLoop(): void {
-    if (this.animationFrameId !== undefined) {
-      return;
-    }
+    if (this.frameLoop.kind === "running") return;
     const tick = (timestampMs: number): void => {
-      if (this.animationFrameId === undefined) {
-        return;
-      }
-      if (!this.started) {
+      if (this.frameLoop !== loop) return;
+      if (!this.isSessionRunning()) {
         this.stopFrameLoop();
         return;
       }
       const deltaMs =
-        this.lastAnimationFrameTime === undefined
-          ? 0
-          : timestampMs - this.lastAnimationFrameTime;
-      this.lastAnimationFrameTime = timestampMs;
+        loop.lastFrameTimeMs === null ? 0 : timestampMs - loop.lastFrameTimeMs;
+      loop.lastFrameTimeMs = timestampMs;
       this.rateMonitor.recordFrameSample(timestampMs);
       this.inputController.refreshPointerTargetFromScreen();
       this.update(deltaMs, timestampMs);
       this.inputController.refreshPointerTargetFromScreen();
       this.inputController.sendInputIntentIfNeeded(timestampMs);
       this.inputController.updateHeldAttack(timestampMs);
-      if (this.started) {
-        this.animationFrameId = window.requestAnimationFrame(tick);
-      }
+      if (this.frameLoop === loop && this.isSessionRunning())
+        loop.frameId = window.requestAnimationFrame(tick);
     };
-    this.lastAnimationFrameTime = undefined;
-    this.animationFrameId = window.requestAnimationFrame(tick);
+    const loop: Extract<FrameLoop, { kind: "running" }> = {
+      kind: "running",
+      frameId: window.requestAnimationFrame(tick),
+      lastFrameTimeMs: null,
+    };
+    this.frameLoop = loop;
   }
 
   private stopFrameLoop(): void {
-    if (this.animationFrameId !== undefined) {
-      window.cancelAnimationFrame(this.animationFrameId);
-      this.animationFrameId = undefined;
-    }
-    this.lastAnimationFrameTime = undefined;
+    if (this.frameLoop.kind === "running")
+      window.cancelAnimationFrame(this.frameLoop.frameId);
+    this.frameLoop = { kind: "stopped" };
   }
 
   private syncInterpolatorConfig(): void {
@@ -785,9 +792,8 @@ export class GameClient {
 
   private onLobbyState(state: LobbyStateMessage): void {
     this.lobbyState = state;
-    this.renderer.setPlaygroundMode(
-      !(state.inLobby && state.startedAtMs != null),
-    );
+    this.lobbyPhase = getLobbyPhase(state);
+    this.renderer.setPlaygroundMode(this.lobbyPhase.kind !== "running");
     for (const handler of this.lobbyStateHandlers) {
       handler(state);
     }
@@ -818,18 +824,16 @@ export class GameClient {
   }
 
   private resetSessionState(disconnectTransport: boolean): void {
-    this.started = false;
-    this.sessionReady = false;
+    this.session = { kind: "stopped" };
     this.resetRuntimeState();
     this.stopFrameLoop();
     this.lobbyState = undefined;
+    this.lobbyPhase = { kind: "playground" };
     if (disconnectTransport) {
       this.networkClient.disconnect();
     }
     this.worldState?.clear();
     this.worldState = undefined;
-    this.playerEntityId = undefined;
-    this.pendingPlayerName = null;
     this.spectateEntityId = null;
     this.latestMinimapPlayers = [];
     this.latestInfrastructureState = { energyActive: true, commsActive: true };
@@ -866,14 +870,14 @@ export class GameClient {
   }
 
   private resolveWelcomeFromSnapshot(): void {
-    if (this.sessionReady || !this.pendingPlayerName) {
+    if (this.session.kind !== "joining") {
       return;
     }
     const entities = this.worldState?.clientWorld?.entities.values();
     if (!entities) {
       return;
     }
-    const name = normalizePlayerName(this.pendingPlayerName, "");
+    const name = normalizePlayerName(this.session.playerName, "");
     const matches = [...entities].filter(
       (entity) =>
         entity.kind === "player" &&
@@ -884,13 +888,16 @@ export class GameClient {
     }
   }
 
-  private beginSession(): boolean {
-    if (this.started) {
-      return false;
-    }
-    this.started = true;
-    this.sessionReady = false;
+  private beginSession(
+    session: Extract<ClientSession, { kind: "joining" | "preview" }>,
+  ): boolean {
+    if (this.session.kind !== "stopped") return false;
+    this.session = session;
     return true;
+  }
+
+  private isSessionRunning(): boolean {
+    return this.session.kind !== "stopped";
   }
 
   private canSend(): boolean {

@@ -14,18 +14,21 @@ export class SprayAttackGoal<
 > extends Goal<TSelf> {
   private readonly weaponSlot: number;
   private readonly intervalTicks: number;
-  private ticksUntilNextSpray: number;
+  private state:
+    | { kind: "ready" }
+    | { kind: "cooldown"; ticksRemaining: number };
 
   constructor(priority: number, weaponSlot: number, intervalTicks = 200) {
     super(priority, ["attack"]);
     this.weaponSlot = weaponSlot;
     this.intervalTicks = intervalTicks;
-    this.ticksUntilNextSpray = intervalTicks;
+    this.state = { kind: "cooldown", ticksRemaining: intervalTicks };
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
-    if (this.ticksUntilNextSpray > 0) {
-      this.ticksUntilNextSpray--;
+    if (this.state.kind === "cooldown") {
+      this.state.ticksRemaining--;
+      if (this.state.ticksRemaining <= 0) this.state = { kind: "ready" };
       return false;
     }
     return this.resolveTarget(ctx) !== null;
@@ -41,7 +44,7 @@ export class SprayAttackGoal<
     const theta = Math.atan2(target.y - ctx.self.y, target.x - ctx.self.x);
     ctx.self.rotation = theta;
     weapon.hit(ctx.world, ctx.self, theta);
-    this.ticksUntilNextSpray = this.intervalTicks;
+    this.state = { kind: "cooldown", ticksRemaining: this.intervalTicks };
   }
 
   public override shouldContinue(_ctx: GoalContext<TSelf>): boolean {

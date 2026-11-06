@@ -22,27 +22,31 @@ type PendingStrike = { x: number; y: number; detonateAtTick: number };
 export class WitherAirstrikeGoal<
   TSelf extends Entity & GoalActor = Entity & GoalActor,
 > extends Goal<TSelf> {
-  private ticksUntilNext: number;
-  private pendingStrikes: PendingStrike[] = [];
-  private active = false;
+  private state:
+    | { kind: "cooldown"; ticksRemaining: number }
+    | { kind: "ready" | "finished" }
+    | { kind: "warning"; strikes: PendingStrike[] } = {
+    kind: "cooldown",
+    ticksRemaining: INTERVAL_TICKS,
+  };
 
   constructor(priority: number) {
     super(priority, ["attack"]);
-    this.ticksUntilNext = INTERVAL_TICKS;
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
     if (!ctx.self.targetId) return false;
-    if (this.ticksUntilNext > 0) {
-      this.ticksUntilNext--;
+    if (this.state.kind === "cooldown") {
+      this.state.ticksRemaining--;
+      if (this.state.ticksRemaining <= 0) this.state = { kind: "ready" };
       return false;
     }
-    return true;
+    return this.state.kind === "ready";
   }
 
   public override start(ctx: GoalContext<TSelf>): void {
-    this.active = true;
-    this.pendingStrikes = [];
+    const strikes: PendingStrike[] = [];
+    this.state = { kind: "warning", strikes };
     const { world, self } = ctx;
     const rng = world.randomNumberGenerator;
 
@@ -54,13 +58,13 @@ export class WitherAirstrikeGoal<
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (this.pendingStrikes.length >= STRIKE_COUNT) break;
+        if (strikes.length >= STRIKE_COUNT) break;
         const jitterX = (rng() - 0.5) * cellW * 0.6;
         const jitterY = (rng() - 0.5) * cellH * 0.6;
         const sx = self.x - SCATTER_RADIUS + cellW * (c + 0.5) + jitterX;
         const sy = self.y - SCATTER_RADIUS + cellH * (r + 0.5) + jitterY;
         const detonateAtTick = world.tick + WARNING_TICKS;
-        this.pendingStrikes.push({ x: sx, y: sy, detonateAtTick });
+        strikes.push({ x: sx, y: sy, detonateAtTick });
 
         // Emit warning event to client
         const warningEvent: NetEvent = {
@@ -78,11 +82,12 @@ export class WitherAirstrikeGoal<
   }
 
   public override tick(ctx: GoalContext<TSelf>): void {
+    if (this.state.kind !== "warning") return;
     const { world, self } = ctx;
     const now = world.tick;
     const remaining: PendingStrike[] = [];
 
-    for (const strike of this.pendingStrikes) {
+    for (const strike of this.state.strikes) {
       if (now < strike.detonateAtTick) {
         remaining.push(strike);
         continue;
@@ -118,19 +123,17 @@ export class WitherAirstrikeGoal<
       world.events.push(explosionEvent);
     }
 
-    this.pendingStrikes = remaining;
-    if (this.pendingStrikes.length === 0) {
-      this.active = false;
-    }
+    this.state =
+      remaining.length > 0
+        ? { kind: "warning", strikes: remaining }
+        : { kind: "finished" };
   }
 
   public override shouldContinue(_ctx: GoalContext<TSelf>): boolean {
-    return this.active;
+    return this.state.kind === "warning";
   }
 
   public override stop(_ctx: GoalContext<TSelf>): void {
-    this.active = false;
-    this.pendingStrikes = [];
-    this.ticksUntilNext = INTERVAL_TICKS;
+    this.state = { kind: "cooldown", ticksRemaining: INTERVAL_TICKS };
   }
 }

@@ -54,7 +54,7 @@ export class ThanosMachineGun extends RangedWeapon {
     this.resetCooldown();
 
     if (this.ammoInMag <= 0) {
-      this.reloadTicksRemaining = this.reloadTicks;
+      this.beginReload();
     }
 
     return true;

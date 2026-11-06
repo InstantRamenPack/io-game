@@ -6,10 +6,10 @@ import { assertResourceId, type ResourceId } from "@shared/ids/ResourceId.ts";
  */
 export class TypeRegistry<T extends { readonly typeId: ResourceId }> {
   private readonly valuesById = new Map<ResourceId, T>();
-  private frozen = false;
+  private state: "mutable" | "frozen" = "mutable";
 
   public register(typeId: ResourceId, value: T): void {
-    if (this.frozen) {
+    if (this.state === "frozen") {
       throw new Error("Cannot register new entries after registry freeze.");
     }
 
@@ -28,7 +28,7 @@ export class TypeRegistry<T extends { readonly typeId: ResourceId }> {
   }
 
   public freeze(): void {
-    this.frozen = true;
+    this.state = "frozen";
   }
 
   public has(typeId: ResourceId): boolean {

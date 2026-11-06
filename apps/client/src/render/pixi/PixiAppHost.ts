@@ -1,7 +1,10 @@
 import { Application } from "pixi.js";
 
 export class PixiAppHost {
-  private app: Application | null = null;
+  private state:
+    | { kind: "uninitialized" }
+    | { kind: "initializing"; ready: Promise<Application> }
+    | { kind: "ready"; app: Application } = { kind: "uninitialized" };
 
   public async attach(
     hostElement: HTMLElement,
@@ -13,44 +16,55 @@ export class PixiAppHost {
       resolution: number;
     },
   ): Promise<Application> {
-    if (!this.app) {
-      this.app = new Application();
-      await this.app.init({
-        preference: "webgpu",
-        resizeTo: window,
-        background: options.backgroundColor,
-        antialias: options.antialias,
-        autoDensity: options.autoDensity,
-        autoStart: options.autoStart,
-        resolution: options.resolution,
-      });
+    if (this.state.kind === "uninitialized") {
+      const app = new Application();
+      const ready = app
+        .init({
+          preference: "webgpu",
+          resizeTo: window,
+          background: options.backgroundColor,
+          antialias: options.antialias,
+          autoDensity: options.autoDensity,
+          autoStart: options.autoStart,
+          resolution: options.resolution,
+        })
+        .then(
+          () => {
+            this.state = { kind: "ready", app };
+            return app;
+          },
+          (error: unknown) => {
+            this.state = { kind: "uninitialized" };
+            throw error;
+          },
+        );
+      this.state = { kind: "initializing", ready };
     }
-
-    hostElement.replaceChildren(this.app.canvas as HTMLCanvasElement);
-    return this.app;
+    const app =
+      this.state.kind === "ready" ? this.state.app : await this.state.ready;
+    hostElement.replaceChildren(app.canvas as HTMLCanvasElement);
+    return app;
   }
 
   public getApp(): Application {
-    if (!this.app) {
+    if (this.state.kind !== "ready")
       throw new Error("Pixi application has not been initialized.");
-    }
-    return this.app;
+    return this.state.app;
   }
 
   public getAppIfReady(): Application | null {
-    return this.app;
+    return this.state.kind === "ready" ? this.state.app : null;
   }
 
   public getCanvas(): HTMLCanvasElement | null {
-    return this.app ? (this.app.canvas as HTMLCanvasElement) : null;
+    const app = this.getAppIfReady();
+    return app ? (app.canvas as HTMLCanvasElement) : null;
   }
 
   public resize(resolution: number): void {
-    if (!this.app) {
-      return;
-    }
-
-    this.app.renderer.resolution = resolution;
-    this.app.renderer.resize(window.innerWidth, window.innerHeight);
+    const app = this.getAppIfReady();
+    if (!app) return;
+    app.renderer.resolution = resolution;
+    app.renderer.resize(window.innerWidth, window.innerHeight);
   }
 }

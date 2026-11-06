@@ -20,17 +20,20 @@ const CARDINAL_ANGLES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
 export class WitherCardinalBeamGoal<
   TSelf extends Entity & GoalActor = Entity & GoalActor,
 > extends Goal<TSelf> {
-  private ticksUntilNext: number;
+  private state:
+    | { kind: "ready" }
+    | { kind: "cooldown"; ticksRemaining: number };
 
   constructor(priority: number) {
     super(priority, ["attack"]);
-    this.ticksUntilNext = INTERVAL_TICKS;
+    this.state = { kind: "cooldown", ticksRemaining: INTERVAL_TICKS };
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
     if (!ctx.self.targetId) return false;
-    if (this.ticksUntilNext > 0) {
-      this.ticksUntilNext--;
+    if (this.state.kind === "cooldown") {
+      this.state.ticksRemaining--;
+      if (this.state.ticksRemaining <= 0) this.state = { kind: "ready" };
       return false;
     }
     return true;
@@ -83,7 +86,7 @@ export class WitherCardinalBeamGoal<
       world.events.push(beamEvent);
     }
 
-    this.ticksUntilNext = INTERVAL_TICKS;
+    this.state = { kind: "cooldown", ticksRemaining: INTERVAL_TICKS };
   }
 
   public override shouldContinue(_ctx: GoalContext<TSelf>): boolean {

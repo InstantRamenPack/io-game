@@ -19,7 +19,15 @@ export type EnemyWeaponTuningMode = "day" | "night" | "baseline";
  */
 export abstract class Weapon extends Item {
   /** Fixed-tick cooldown until next fire. */
-  protected cooldownTicks = 0;
+  private attackState:
+    | { kind: "ready" }
+    | { kind: "cooldown"; ticksRemaining: number } = { kind: "ready" };
+
+  protected get cooldownTicks(): number {
+    return this.attackState.kind === "cooldown"
+      ? this.attackState.ticksRemaining
+      : 0;
+  }
   private cooldownTicksPerUse: number;
   private baselineCooldownTicksPerUse: number;
   private enemyTuningMode: EnemyWeaponTuningMode = "baseline";
@@ -32,17 +40,17 @@ export abstract class Weapon extends Item {
 
   /** Advances cooldown state by one fixed tick. */
   public override tick(world: World): void {
-    if (this.cooldownTicks > 0) {
-      this.cooldownTicks = Math.max(
-        0,
-        this.cooldownTicks - world.gameConfig.simulationSpeedMultiplier,
-      );
+    if (this.attackState.kind === "cooldown") {
+      this.attackState.ticksRemaining -=
+        world.gameConfig.simulationSpeedMultiplier;
+      if (this.attackState.ticksRemaining <= 0)
+        this.attackState = { kind: "ready" };
     }
   }
 
   /** @returns True if weapon can hit now. */
   public canHit(): boolean {
-    return this.cooldownTicks <= 0;
+    return this.attackState.kind === "ready";
   }
 
   /**
@@ -59,7 +67,10 @@ export abstract class Weapon extends Item {
 
   /** Resets cooldown after a successful hit attempt. */
   protected resetCooldown(): void {
-    this.cooldownTicks = this.cooldownTicksPerUse;
+    this.attackState = {
+      kind: "cooldown",
+      ticksRemaining: this.cooldownTicksPerUse,
+    };
   }
 
   public scaleCooldownTicksPerUse(multiplier: number): void {

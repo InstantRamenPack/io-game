@@ -25,11 +25,16 @@ export class GoToPositionGoal<
   private readonly destinationProvider: GoalDestinationProvider<TSelf>;
   private readonly arrivalRadius: number;
   private readonly repathIntervalTicks: number;
-  private cachedWaypoint: GoalDestination | null = null;
-  private hasPathSample = false;
-  private lastRepathTick = Number.NEGATIVE_INFINITY;
-  private nextScheduledRepathTick = Number.NEGATIVE_INFINITY;
-  private lastDestinationTile: TilePoint | null = null;
+  private pathState:
+    | { kind: "unsampled" }
+    | ((
+        | { kind: "blocked" }
+        | { kind: "following"; waypoint: GoalDestination }
+      ) & {
+        lastRepathTick: number;
+        nextRepathTick: number;
+        destinationTile: TilePoint;
+      }) = { kind: "unsampled" };
   private cachedDestinationTick = Number.NEGATIVE_INFINITY;
   private cachedDestination: GoalDestination | null = null;
 
@@ -80,7 +85,7 @@ export class GoToPositionGoal<
     );
     const shouldRepath = this.shouldRepath(ctx, destinationTile);
     if (shouldRepath) {
-      this.cachedWaypoint = ctx.world.goalFieldCache.getCachedWaypoint(
+      const waypoint = ctx.world.goalFieldCache.getCachedWaypoint(
         ctx,
         destination.x,
         destination.y,
@@ -92,13 +97,18 @@ export class GoToPositionGoal<
             destination.y,
           ),
       );
-      this.hasPathSample = true;
-      this.lastRepathTick = ctx.world.tick;
-      this.nextScheduledRepathTick = this.computeNextScheduledRepathTick(ctx);
-      this.lastDestinationTile = destinationTile;
+      this.pathState = {
+        ...(waypoint
+          ? { kind: "following" as const, waypoint }
+          : { kind: "blocked" as const }),
+        lastRepathTick: ctx.world.tick,
+        nextRepathTick: this.computeNextScheduledRepathTick(ctx),
+        destinationTile,
+      };
     }
 
-    const waypoint = this.cachedWaypoint;
+    const waypoint =
+      this.pathState.kind === "following" ? this.pathState.waypoint : null;
     if (!waypoint) {
       ctx.self.setDesiredVelocity(0, 0);
       return;
@@ -110,8 +120,7 @@ export class GoToPositionGoal<
       waypointDeltaX * waypointDeltaX + waypointDeltaY * waypointDeltaY;
     const distance = Math.sqrt(waypointDistanceSquared);
     if (distance <= Number.EPSILON) {
-      this.hasPathSample = false;
-      this.cachedWaypoint = null;
+      this.pathState = { kind: "unsampled" };
       ctx.self.setDesiredVelocity(0, 0);
       return;
     }
@@ -136,45 +145,43 @@ export class GoToPositionGoal<
     ctx: GoalContext<TSelf>,
     destinationTile: TilePoint,
   ): boolean {
-    if (!this.hasPathSample) {
+    if (this.pathState.kind === "unsampled") {
       return true;
     }
     if (this.hasReachedCachedWaypoint(ctx)) {
       return true;
     }
     if (
-      !this.lastDestinationTile ||
-      this.lastDestinationTile.x !== destinationTile.x ||
-      this.lastDestinationTile.y !== destinationTile.y
+      this.pathState.destinationTile.x !== destinationTile.x ||
+      this.pathState.destinationTile.y !== destinationTile.y
     ) {
       return true;
     }
-    if (ctx.world.tick < this.nextScheduledRepathTick) {
+    if (ctx.world.tick < this.pathState.nextRepathTick) {
       return false;
     }
-    if (ctx.world.tick - this.lastRepathTick >= this.repathIntervalTicks) {
+    if (
+      ctx.world.tick - this.pathState.lastRepathTick >=
+      this.repathIntervalTicks
+    ) {
       return true;
     }
     return false;
   }
 
   private hasReachedCachedWaypoint(ctx: GoalContext<TSelf>): boolean {
-    if (!this.cachedWaypoint) {
+    if (this.pathState.kind !== "following") {
       return false;
     }
-    const waypointDeltaX = this.cachedWaypoint.x - ctx.self.x;
-    const waypointDeltaY = this.cachedWaypoint.y - ctx.self.y;
+    const waypointDeltaX = this.pathState.waypoint.x - ctx.self.x;
+    const waypointDeltaY = this.pathState.waypoint.y - ctx.self.y;
     const waypointDistanceSquared =
       waypointDeltaX * waypointDeltaX + waypointDeltaY * waypointDeltaY;
     return waypointDistanceSquared <= WAYPOINT_REACHED_DISTANCE_SQUARED;
   }
 
   private clearPathState(): void {
-    this.hasPathSample = false;
-    this.cachedWaypoint = null;
-    this.lastDestinationTile = null;
-    this.lastRepathTick = Number.NEGATIVE_INFINITY;
-    this.nextScheduledRepathTick = Number.NEGATIVE_INFINITY;
+    this.pathState = { kind: "unsampled" };
   }
 
   private computeNextScheduledRepathTick(ctx: GoalContext<TSelf>): number {

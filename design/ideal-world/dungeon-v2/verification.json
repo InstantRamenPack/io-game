@@ -1,0 +1,51 @@
+{
+  "verified_png_count": 9,
+  "source_copies_match": true,
+  "assets": [
+    {
+      "file": "entrance.png",
+      "size": [1536, 1024],
+      "sha256": "a6f0e58004dab7624f6c1b6cb0bbc349f87541de243851ff8688f39a051d25e3"
+    },
+    {
+      "file": "combat.png",
+      "size": [1536, 1024],
+      "sha256": "a986aa0ab74028a4d660f10b6b7550525ce18a7aea60bbd4d2c7b97ef5ba64b7"
+    },
+    {
+      "file": "enemy-swarm.png",
+      "size": [1536, 1024],
+      "sha256": "48186f68c9ed422ef2461ba658e87cf8a527e7ca25dc3bfdb801ded27952a429"
+    },
+    {
+      "file": "treasure.png",
+      "size": [1536, 1024],
+      "sha256": "274179de749927c46838d23855841206868c523d7118af6d2619bee8d6c9d987"
+    },
+    {
+      "file": "maze.png",
+      "size": [1536, 1024],
+      "sha256": "2008c69ef2a96632a5d61a2d6efb47923647aede0cbc400abeea470fcd84ff71"
+    },
+    {
+      "file": "trap.png",
+      "size": [1536, 1024],
+      "sha256": "9f5176a1bdec8237a30e54bbc951b66963bb7a4c94ce8354abbb58879995e298"
+    },
+    {
+      "file": "armory.png",
+      "size": [1536, 1024],
+      "sha256": "2ef194b142a5cc98caa7e023be4bf171a7d55a6c485fc93b1ea4ea094e0b6f4c"
+    },
+    {
+      "file": "mini-boss.png",
+      "size": [1536, 1024],
+      "sha256": "079eee89feaf67e869c517578609b1a7b40097969ed37673753a6ba87b5879b9"
+    },
+    {
+      "file": "boss.png",
+      "size": [1536, 1024],
+      "sha256": "8ebe62c0ec8189778482c17a429e739b77ea489bc6be6d9aca30f05b88cf3b91"
+    }
+  ]
+}

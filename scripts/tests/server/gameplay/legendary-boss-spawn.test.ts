@@ -48,7 +48,7 @@ describe("legendary boss spawn", () => {
       throw new Error("expected procedural layout");
     }
 
-    expect(runtime.world.waveSevenExtractionThanosSpawned).toBe(false);
+    expect(runtime.world.waveSevenExtractionBossState).toBe("pending");
 
     const living = livingLegendaryBosses(runtime);
     expect(living).toHaveLength(2);
@@ -84,12 +84,12 @@ describe("legendary boss spawn", () => {
 
     trySpawnWaveSevenExtractionThanos(runtime.world, 6);
     expect(livingThanos(runtime)).toHaveLength(1);
-    expect(runtime.world.waveSevenExtractionThanosSpawned).toBe(false);
+    expect(runtime.world.waveSevenExtractionBossState).toBe("pending");
 
     trySpawnWaveSevenExtractionThanos(runtime.world, 7);
     const thanos = livingThanos(runtime);
     expect(thanos).toHaveLength(2);
-    expect(runtime.world.waveSevenExtractionThanosSpawned).toBe(true);
+    expect(runtime.world.waveSevenExtractionBossState).toBe("spawned");
 
     const layoutBoss = thanos.find((enemy) => enemy.spawnSource === "layout");
     const waveBoss = thanos.find((enemy) => enemy.spawnSource === "wave");
@@ -122,7 +122,7 @@ describe("legendary boss spawn", () => {
     const thanos = livingThanos(runtime);
     expect(thanos).toHaveLength(2);
     expect(waveSystem.getNightCycleCounter()).toBe(7);
-    expect(runtime.world.waveSevenExtractionThanosSpawned).toBe(true);
+    expect(runtime.world.waveSevenExtractionBossState).toBe("spawned");
     expect(thanos.some((enemy) => enemy.spawnSource === "wave")).toBe(true);
   });
 });

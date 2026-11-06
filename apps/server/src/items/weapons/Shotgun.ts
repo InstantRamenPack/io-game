@@ -54,7 +54,7 @@ export class Shotgun extends RangedWeapon {
     this.ammoInMag -= 1;
     this.resetCooldown();
     if (this.ammoInMag <= 0 && this.canReload(owner)) {
-      this.reloadTicksRemaining = this.reloadTicks;
+      this.beginReload();
     }
     return true;
   }

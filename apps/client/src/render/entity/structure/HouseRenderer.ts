@@ -1,41 +1,24 @@
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import type { EntityPresentationState } from "@client/render/entity/EntityRenderer.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
+import {
+  VILLAGE,
+  drawVillagePlanks,
+  resolveHouseDoorway,
+} from "@client/render/village/VillageArt.ts";
 import * as PIXI from "pixi.js";
 
-const LABEL_COLORS: Record<string, number> = {
-  Barracks: 0x5d6b4a,
-  House: 0xb08050,
-};
-
-const DEFAULT_FILL = 0x607d8b;
-const FLOORBOARD_BACKGROUND_PLUS_ONE_Z = -999_999_999;
-const HOUSE_WALL_THICKNESS = 16;
-
-function darkenColor(hex: number, factor: number): number {
-  const r = Math.floor(((hex >> 16) & 0xff) * factor);
-  const g = Math.floor(((hex >> 8) & 0xff) * factor);
-  const b = Math.floor((hex & 0xff) * factor);
-  return (r << 16) | (g << 8) | b;
-}
-
-function lightenColor(hex: number, amount: number): number {
-  const r = Math.min(255, ((hex >> 16) & 0xff) + amount);
-  const g = Math.min(255, ((hex >> 8) & 0xff) + amount);
-  const b = Math.min(255, (hex & 0xff) + amount);
-  return (r << 16) | (g << 8) | b;
-}
+const FLOOR_Z_INDEX = -999_999_999;
+const WALL_THICKNESS = 16;
 
 export class HouseRenderer extends BaseEntityRenderer {
   private readonly floorGraphic: PIXI.Graphics;
 
   constructor(...args: ConstructorParameters<typeof BaseEntityRenderer>) {
     super(...args);
-    this.floorGraphic = new PIXI.Graphics();
-    const container = this.pixiRenderer.entityContainer;
-    if (container) {
-      container.addChild(this.floorGraphic);
-    }
+    this.floorGraphic = new PIXI.Graphics({ label: "house-floor" });
+    this.floorGraphic.zIndex = FLOOR_Z_INDEX;
+    this.pixiRenderer.entityContainer!.addChild(this.floorGraphic);
   }
 
   public override sync(
@@ -43,62 +26,104 @@ export class HouseRenderer extends BaseEntityRenderer {
     presentation?: EntityPresentationState,
   ): void {
     super.sync(entity, presentation);
-    const fillColor = this.getFillColor(entity);
-    const floorColor = lightenColor(fillColor, 45);
-    const { minX, minY, width, height } = entity.hitboxBounds;
-    const floorMinX = minX + HOUSE_WALL_THICKNESS;
-    const floorMinY = minY + HOUSE_WALL_THICKNESS;
-    const floorWidth = Math.max(0, width - HOUSE_WALL_THICKNESS * 2);
-    const floorHeight = Math.max(0, height - HOUSE_WALL_THICKNESS * 2);
-    this.floorGraphic.clear();
-    this.floorGraphic
-      .rect(
-        Math.round(floorMinX),
-        Math.round(floorMinY),
-        Math.round(floorWidth),
-        Math.round(floorHeight),
-      )
-      .fill({ color: floorColor, alpha: 1 });
-    const visualX = presentation?.x ?? entity.x;
-    const visualY = presentation?.y ?? entity.y;
-    this.floorGraphic.position.set(visualX, visualY);
-    this.floorGraphic.zIndex = FLOORBOARD_BACKGROUND_PLUS_ONE_Z;
+    this.floorGraphic.position.set(
+      presentation?.x ?? entity.x,
+      presentation?.y ?? entity.y,
+    );
+  }
+
+  public override setVisibilityAlpha(alpha: number): void {
+    super.setVisibilityAlpha(alpha);
+    this.floorGraphic.alpha = Math.max(0, Math.min(1, alpha));
+  }
+
+  protected override redrawPresentation(
+    entity: ClientEntity,
+    rotation = entity.rotation,
+  ): void {
+    super.redrawPresentation(entity, rotation);
+    const g = this.floorGraphic;
+    const b = entity.hitboxBounds;
+    g.clear();
+    drawVillagePlanks(
+      g,
+      b.minX + WALL_THICKNESS,
+      b.minY + WALL_THICKNESS,
+      Math.max(0, b.width - WALL_THICKNESS * 2),
+      Math.max(0, b.height - WALL_THICKNESS * 2),
+    );
+    const door = resolveHouseDoorway(entity.hitboxes);
+    if (!door) return;
+    const horizontal = door.side === "north" || door.side === "south";
+    const porchX = horizontal
+      ? door.x - door.width / 2
+      : door.x - (door.side === "west" ? 28 : WALL_THICKNESS);
+    const porchY = horizontal
+      ? door.y - (door.side === "north" ? 28 : WALL_THICKNESS)
+      : door.y - door.width / 2;
+    drawVillagePlanks(
+      g,
+      porchX,
+      porchY,
+      horizontal ? door.width : 28 + WALL_THICKNESS,
+      horizontal ? 28 + WALL_THICKNESS : door.width,
+      0xc19a6e,
+    );
+    // A flat doormat and threshold identify the actual opening without a door
+    // facade, fake stair, or decoration that covers a walkable gap.
+    const mx = horizontal
+      ? door.x - door.width * 0.28
+      : door.x - (door.side === "west" ? -7 : 17);
+    const my = horizontal
+      ? door.y - (door.side === "north" ? -7 : 17)
+      : door.y - door.width * 0.28;
+    g.rect(
+      mx,
+      my,
+      horizontal ? door.width * 0.56 : 10,
+      horizontal ? 10 : door.width * 0.56,
+    ).fill({ color: VILLAGE.timber, alpha: 0.6 });
   }
 
   public override destroy(): void {
-    if (this.floorGraphic.parent) {
-      this.floorGraphic.parent.removeChild(this.floorGraphic);
-    }
     this.floorGraphic.destroy();
     super.destroy();
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: PIXI.Graphics,
     entity: ClientEntity,
-    fillColor: number,
+    fill: number,
     alpha: number,
-    _lineAlpha = 1,
+    lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const wallColor = darkenColor(fillColor, 0.62);
-
-    for (const rect of entity.hitboxes) {
-      const x = Math.round(rect.offsetX - rect.width / 2);
-      const y = Math.round(rect.offsetY - rect.height / 2);
-      const width = Math.round(rect.width);
-      const height = Math.round(rect.height);
-      graphics.rect(x, y, width, height).fill({ color: wallColor, alpha });
+    g.clear();
+    for (const r of entity.hitboxes) {
+      const x = r.offsetX - r.width / 2,
+        y = r.offsetY - r.height / 2;
+      g.rect(x, y, r.width, r.height)
+        .fill({ color: fill, alpha })
+        .stroke({ width: 2, color: VILLAGE.outline, alpha: lineAlpha });
+      g.rect(
+        x + 3,
+        y + 3,
+        Math.max(1, r.width - 6),
+        Math.max(1, r.height - 6),
+      ).fill({ color: VILLAGE.timberLight, alpha: alpha * 0.4 });
+      const horizontal = r.width > r.height;
+      const length = horizontal ? r.width : r.height;
+      for (let offset = 8; offset < length; offset += 80) {
+        const px = horizontal ? x + offset : r.offsetX;
+        const py = horizontal ? r.offsetY : y + offset;
+        g.rect(px - 3, py - 3, 6, 6).fill({ color: VILLAGE.timber, alpha });
+        g.circle(px, py, 1.1).fill({ color: VILLAGE.woodLight, alpha });
+      }
     }
   }
 
   protected getFillColor(entity: ClientEntity): number {
-    if (entity.label) {
-      const color = LABEL_COLORS[entity.label];
-      if (color !== undefined) {
-        return color;
-      }
-    }
-    return DEFAULT_FILL;
+    return entity.label === "Barracks" || entity.label === "Command Post"
+      ? 0x525b42
+      : VILLAGE.timber;
   }
 }

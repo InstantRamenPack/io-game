@@ -1,3 +1,4 @@
+import { TimedAnimation } from "@client/render/TimedAnimation.ts";
 import { BlurFilter, ColorMatrixFilter, Container, Graphics } from "pixi.js";
 import type { Application } from "pixi.js";
 
@@ -9,11 +10,12 @@ export class PixiOverlayLayer {
   private readonly confusionEdge = new Graphics();
   private readonly confusionBloom = new Graphics();
   private readonly confusionColorFilter = new ColorMatrixFilter();
-  private damageOverlayRemainingMs = 0;
-  private damageOverlayDurationMs = 200;
-  private confusionActive = false;
-  private confusionIntensity = 0;
-  private confusionTimeMs = 0;
+  private readonly damageAnimation = new TimedAnimation();
+  private confusion:
+    | { kind: "inactive" }
+    | { kind: "active"; intensity: number; elapsedMs: number } = {
+    kind: "inactive",
+  };
   private swimOffsetX = 0;
   private swimOffsetY = 0;
 
@@ -37,7 +39,7 @@ export class PixiOverlayLayer {
   }
 
   public getWorldFilter(): ColorMatrixFilter | null {
-    return this.confusionActive ? this.confusionColorFilter : null;
+    return this.confusion.kind === "active" ? this.confusionColorFilter : null;
   }
 
   public getSwimOffset(): { x: number; y: number } {
@@ -50,17 +52,21 @@ export class PixiOverlayLayer {
   }
 
   public triggerDamageOverlay(durationMs = 200): void {
-    this.damageOverlayDurationMs = Math.max(1, durationMs);
-    this.damageOverlayRemainingMs = this.damageOverlayDurationMs;
+    this.damageAnimation.start(Math.max(1, durationMs));
     this.updateDamageOverlay(0);
   }
 
   public setConfusionState(active: boolean, intensityRatio: number): void {
-    this.confusionActive = active;
-    this.confusionIntensity = Math.max(0, Math.min(1, intensityRatio));
+    this.confusion = active
+      ? {
+          kind: "active",
+          intensity: Math.max(0, Math.min(1, intensityRatio)),
+          elapsedMs:
+            this.confusion.kind === "active" ? this.confusion.elapsedMs : 0,
+        }
+      : { kind: "inactive" };
 
-    if (!active) {
-      this.confusionTimeMs = 0;
+    if (this.confusion.kind === "inactive") {
       this.swimOffsetX = 0;
       this.swimOffsetY = 0;
       this.confusionFlash.visible = false;
@@ -122,26 +128,24 @@ export class PixiOverlayLayer {
   }
 
   private updateDamageOverlay(deltaMs: number): void {
-    this.damageOverlayRemainingMs = Math.max(
-      0,
-      this.damageOverlayRemainingMs - deltaMs,
-    );
+    this.damageAnimation.advance(deltaMs);
     const alpha =
-      this.damageOverlayDurationMs <= 0
+      this.damageAnimation.durationMs <= 0
         ? 0
-        : (this.damageOverlayRemainingMs / this.damageOverlayDurationMs) * 0.28;
+        : (this.damageAnimation.remainingMs / this.damageAnimation.durationMs) *
+          0.28;
     this.damageOverlay.alpha = alpha;
     this.damageOverlay.visible = alpha > 0.001;
   }
 
   private updateConfusion(app: Application, deltaMs: number): void {
-    if (!this.confusionActive) {
+    if (this.confusion.kind === "inactive") {
       return;
     }
 
-    this.confusionTimeMs += deltaMs;
-    const t = this.confusionTimeMs / 1000;
-    const intensity = this.confusionIntensity;
+    this.confusion.elapsedMs += deltaMs;
+    const t = this.confusion.elapsedMs / 1000;
+    const intensity = this.confusion.intensity;
 
     const flashPhase = Math.max(0, 1 - t / 0.65);
     const targetBrightness = 0.78 + flashPhase * 1.35;

@@ -1,3 +1,7 @@
+import {
+  getHeldSlot,
+  getOpenChestId,
+} from "@client/render/hud/HudInteractionState.ts";
 import * as PIXI from "pixi.js";
 import type { GameSelectors } from "@client/app/gameSelectors.ts";
 import type {
@@ -162,21 +166,19 @@ export class PixiHud {
     }
 
     this.state = {
-      craftingMenuOpen: false,
+      craftingPanel: "closed",
       craftingTab: "weapons",
-      inventoryOpen: false,
-      chestOpen: false,
+      inventoryPanel: "closed",
+      storage: { kind: "closed" },
       sectorFeedOpen: false,
-      openChestEntityId: null,
       selectedCraft: defaultCraftItemTypeId,
       previewedCraft: defaultCraftItemTypeId,
       hoveredInventorySlotRef: null,
-      heldInventorySlotRef: null,
+      inventoryInteraction: { kind: "idle" },
       hoveredChestSlotRef: null,
-      heldChestSlotRef: null,
-      recycleHotbarIndex: null,
-      recycleChestIndex: null,
-      heldCraftOutputTypeId: null,
+      chestInteraction: { kind: "idle" },
+      recycleSelection: { kind: "empty" },
+      craftDrag: { kind: "idle" },
     };
   }
 
@@ -189,7 +191,10 @@ export class PixiHud {
   }
 
   public toggleCraftingMenu(): void {
-    if (this.state.craftingMenuOpen || this.state.chestOpen) {
+    if (
+      this.state.craftingPanel === "open" ||
+      this.state.storage.kind === "open"
+    ) {
       this.closeHubTower();
       return;
     }
@@ -204,18 +209,18 @@ export class PixiHud {
     }
 
     this.craftingHudCoordinator.open(this.state);
-    if (this.state.inventoryOpen) {
+    if (this.state.inventoryPanel === "open") {
       this.inventoryEditCoordinator.close(this.state);
     }
     this.markDirty();
   }
 
   public toggleInventory(): void {
-    if (this.state.inventoryOpen) {
+    if (this.state.inventoryPanel === "open") {
       this.inventoryEditCoordinator.close(this.state);
     } else {
       this.inventoryEditCoordinator.open(this.state);
-      if (this.state.craftingMenuOpen) {
+      if (this.state.craftingPanel === "open") {
         this.craftingHudCoordinator.close(this.state);
       }
     }
@@ -267,7 +272,7 @@ export class PixiHud {
     screenY: number,
     deltaY: number,
   ): boolean {
-    if (!this.state.craftingMenuOpen || !this.hubModalView) {
+    if (!(this.state.craftingPanel === "open") || !this.hubModalView) {
       return false;
     }
     if (!this.hubModalView.containsPoint(screenX, screenY)) {
@@ -300,9 +305,9 @@ export class PixiHud {
     const inventory = this.selectors.getInventory();
     const hotbarItems = toHotbarSlotItems(inventory?.hotbarSlots ?? []);
 
-    if (this.state.craftingMenuOpen && this.hubModalView) {
-      if (pointer.kind === "up" && this.state.heldCraftOutputTypeId) {
-        const craftTypeId = this.state.heldCraftOutputTypeId;
+    if (this.state.craftingPanel === "open" && this.hubModalView) {
+      if (pointer.kind === "up" && this.state.craftDrag.kind === "dragging") {
+        const craftTypeId = this.state.craftDrag.typeId;
         const hotbarTarget = this.hubModalView?.getSlotRefAtPoint(
           pointer.screenX,
           pointer.screenY,
@@ -320,17 +325,20 @@ export class PixiHud {
               ? {
                   source: "chest",
                   index: hotbarTarget.index,
-                  chestEntityId: this.state.openChestEntityId ?? undefined,
+                  chestEntityId: getOpenChestId(this.state) ?? undefined,
                 }
               : { source: "hotbar", index: hotbarTarget.index },
           );
         }
-        this.state.heldCraftOutputTypeId = null;
+        this.state.craftDrag = { kind: "idle" };
         this.markDirty();
         return true;
       }
 
-      if (this.state.chestOpen && this.state.heldChestSlotRef !== null) {
+      if (
+        this.state.storage.kind === "open" &&
+        getHeldSlot(this.state.chestInteraction) !== null
+      ) {
         const overRecycle =
           this.hubModalView?.isRecycleDropAtPoint(
             pointer.screenX,
@@ -345,10 +353,10 @@ export class PixiHud {
         this.markDirty();
       }
 
-      const heldForRecycle = this.state.heldChestSlotRef;
+      const heldForRecycle = getHeldSlot(this.state.chestInteraction);
       if (
         pointer.kind === "up" &&
-        this.state.chestOpen &&
+        this.state.storage.kind === "open" &&
         heldForRecycle !== null &&
         (this.hubModalView?.isRecycleDropAtPoint(
           pointer.screenX,
@@ -362,9 +370,9 @@ export class PixiHud {
       }
 
       if (
-        this.state.chestOpen &&
+        this.state.storage.kind === "open" &&
         this.hubModalView &&
-        (this.state.heldChestSlotRef ||
+        (getHeldSlot(this.state.chestInteraction) ||
           this.hubModalView.getSlotRefAtPoint(pointer.screenX, pointer.screenY))
       ) {
         return this.handleChestPointerInput(pointer, hotbarItems);
@@ -408,7 +416,8 @@ export class PixiHud {
             queueRecycleHotbarIndex: (index) =>
               this.gameClient.queueRecycleHotbarIndex(index),
             queueRecycleChestIndex: (index) => {
-              if (this.state.openChestEntityId === null) return;
+              const chestEntityId = getOpenChestId(this.state);
+              if (chestEntityId === null) return;
               const inv = this.selectors.getInventory();
               if (!inv) return;
               const emptyIdx = inv.hotbarSlots.findIndex(
@@ -416,7 +425,7 @@ export class PixiHud {
               );
               if (emptyIdx < 0) return;
               this.gameClient.queueChestMove(
-                this.state.openChestEntityId,
+                chestEntityId,
                 "chest",
                 index,
                 "hotbar",
@@ -435,7 +444,7 @@ export class PixiHud {
           this.markDirty();
           return true;
         }
-        if (this.state.chestOpen && this.hubModalView) {
+        if (this.state.storage.kind === "open" && this.hubModalView) {
           return this.handleChestPointerInput(pointer, hotbarItems);
         }
         return this.hubModalView.containsPoint(
@@ -446,11 +455,11 @@ export class PixiHud {
       return true;
     }
 
-    if (this.state.chestOpen && this.hubModalView) {
+    if (this.state.storage.kind === "open" && this.hubModalView) {
       return this.handleChestPointerInput(pointer, hotbarItems);
     }
 
-    if (this.state.inventoryOpen && this.hotbarEditView) {
+    if (this.state.inventoryPanel === "open" && this.hotbarEditView) {
       return this.inventoryEditCoordinator.handlePointerInput({
         state: this.state,
         pointer,
@@ -536,11 +545,10 @@ export class PixiHud {
         return { typeId: slot.typeId };
       },
       queueChestMove: (from, to) => {
-        if (this.state.openChestEntityId === null) {
-          return;
-        }
+        const chestEntityId = getOpenChestId(this.state);
+        if (chestEntityId === null) return;
         this.gameClient.queueChestMove(
-          this.state.openChestEntityId,
+          chestEntityId,
           from.source,
           from.index,
           to.source,
@@ -569,15 +577,15 @@ export class PixiHud {
   }
 
   public isCraftingMenuOpen(): boolean {
-    return this.state.craftingMenuOpen;
+    return this.state.craftingPanel === "open";
   }
 
   public isInventoryOpen(): boolean {
-    return this.state.inventoryOpen;
+    return this.state.inventoryPanel === "open";
   }
 
   public isChestOpen(): boolean {
-    return this.state.chestOpen;
+    return this.state.storage.kind === "open";
   }
 
   public closeChest(): void {
@@ -590,17 +598,18 @@ export class PixiHud {
 
   public openHubTower(hubEntityId: number): void {
     this.chestHudCoordinator.open(this.state, hubEntityId);
-    if (!this.state.craftingMenuOpen) {
+    if (!(this.state.craftingPanel === "open")) {
       this.craftingHudCoordinator.open(this.state);
     }
-    if (this.state.inventoryOpen) {
+    if (this.state.inventoryPanel === "open") {
       this.inventoryEditCoordinator.close(this.state);
     }
     this.markDirty();
   }
 
   public closeHubTower(): void {
-    const wasOpen = this.state.chestOpen || this.state.craftingMenuOpen;
+    const wasOpen =
+      this.state.storage.kind === "open" || this.state.craftingPanel === "open";
     this.chestHudCoordinator.close(this.state);
     this.craftingHudCoordinator.close(this.state);
     this.recycleDropHovered = false;
@@ -801,7 +810,8 @@ export class PixiHud {
       this.selectors.getChests(),
     );
     if (
-      (this.state.craftingMenuOpen || this.state.chestOpen) &&
+      (this.state.craftingPanel === "open" ||
+        this.state.storage.kind === "open") &&
       nearestChest === null
     ) {
       this.closeHubTower();
@@ -835,8 +845,8 @@ export class PixiHud {
 
     const nearChest =
       nearestChest !== null &&
-      !this.state.chestOpen &&
-      !this.state.craftingMenuOpen;
+      !(this.state.storage.kind === "open") &&
+      !(this.state.craftingPanel === "open");
 
     const nearCraftingStation = false;
 
@@ -902,7 +912,7 @@ export class PixiHud {
         infrastructure: this.selectors.getInfrastructure(),
         performanceRates: this.gameClient.getMeasuredRates(),
         tickRate: this.gameClient.getEffectiveSimulationTickRate(),
-        inventoryOpen: this.state.inventoryOpen,
+        inventoryOpen: this.state.inventoryPanel === "open",
         inventory,
         hotbarActiveIndex,
         hotbarItems,
@@ -940,7 +950,7 @@ export class PixiHud {
         selectedItemToastView: this.selectedItemToastView,
         dayNightIndicator: this.dayNightIndicator,
         effectDetailPanel: this.effectDetailPanel,
-        inventoryOpen: this.state.inventoryOpen,
+        inventoryOpen: this.state.inventoryPanel === "open",
         inventoryPanelRect: this.hotbarEditView?.getPanelRect() ?? null,
       });
     }
@@ -1012,13 +1022,16 @@ export class PixiHud {
     this.gameClient.stopHoldFire();
     this.gameClient.setMovementSuppression(
       "crafting",
-      this.state.craftingMenuOpen,
+      this.state.craftingPanel === "open",
     );
     this.gameClient.setMovementSuppression(
       "inventory",
-      this.state.inventoryOpen,
+      this.state.inventoryPanel === "open",
     );
-    this.gameClient.setMovementSuppression("chest", this.state.chestOpen);
+    this.gameClient.setMovementSuppression(
+      "chest",
+      this.state.storage.kind === "open",
+    );
   }
 
   private syncTooltip(
@@ -1031,7 +1044,7 @@ export class PixiHud {
     }
 
     const tooltipState = this.tooltipCoordinator.resolveTooltipState({
-      inventoryOpen: this.state.inventoryOpen,
+      inventoryOpen: this.state.inventoryPanel === "open",
       hoveredInventorySlotIndex:
         this.state.hoveredInventorySlotRef?.source === "hotbar"
           ? this.state.hoveredInventorySlotRef.index
@@ -1042,7 +1055,7 @@ export class PixiHud {
           source: "hotbar",
           index: slotIndex,
         }) ?? null,
-      craftingMenuOpen: this.state.craftingMenuOpen,
+      craftingMenuOpen: this.state.craftingPanel === "open",
       hoveredCraftItemTypeId:
         this.craftingHudCoordinator.getHoveredCraftItemTypeId(),
       hoveredCraftPreview: this.craftingHudCoordinator.isHoveredCraftPreview(),
@@ -1299,13 +1312,13 @@ export class PixiHud {
 
     const inventory = this.selectors.getInventory();
     this.hotbarEditView.sync({
-      visible: this.state.inventoryOpen,
+      visible: this.state.inventoryPanel === "open",
       screenWidth,
       screenHeight,
       hotbarItems,
       selectedHotbarIndex: inventory?.selectedHotbarIndex ?? 0,
       hoveredSlotRef: this.state.hoveredInventorySlotRef,
-      heldSlotRef: this.state.heldInventorySlotRef,
+      heldSlotRef: getHeldSlot(this.state.inventoryInteraction),
     });
   }
 
@@ -1348,12 +1361,14 @@ export class PixiHud {
 
   private getHeldDragItem() {
     const hotbarItems = this.getHotbarItems();
-    if (this.state.inventoryOpen && this.state.heldInventorySlotRef) {
-      return hotbarItems[this.state.heldInventorySlotRef.index] ?? null;
+    const inventorySlot = getHeldSlot(this.state.inventoryInteraction);
+    const chestSlot = getHeldSlot(this.state.chestInteraction);
+    if (this.state.inventoryPanel === "open" && inventorySlot) {
+      return hotbarItems[inventorySlot.index] ?? null;
     }
-    if (this.state.heldCraftOutputTypeId) {
+    if (this.state.craftDrag.kind === "dragging") {
       return {
-        typeId: this.state.heldCraftOutputTypeId,
+        typeId: this.state.craftDrag.typeId,
         count: 1,
         showCountWhenOne: false,
         ammoInMag: null,
@@ -1362,9 +1377,9 @@ export class PixiHud {
         reloadTicksRemaining: null,
       };
     }
-    if (this.state.chestOpen && this.state.heldChestSlotRef) {
-      if (this.state.heldChestSlotRef.source === "hotbar") {
-        return hotbarItems[this.state.heldChestSlotRef.index] ?? null;
+    if (this.state.storage.kind === "open" && chestSlot) {
+      if (chestSlot.source === "hotbar") {
+        return hotbarItems[chestSlot.index] ?? null;
       }
       const chestSlots = this.chestHudCoordinator.getOpenChestSlots(
         this.state,
@@ -1372,7 +1387,7 @@ export class PixiHud {
       );
       if (!chestSlots) return null;
       const chestItems = toHotbarSlotItems(chestSlots);
-      return chestItems[this.state.heldChestSlotRef.index] ?? null;
+      return chestItems[chestSlot.index] ?? null;
     }
     return null;
   }
@@ -1415,8 +1430,14 @@ export class PixiHud {
     );
 
     const inventory = this.selectors.getInventory();
-    const recycleHotbarIndex = this.state.recycleHotbarIndex;
-    const recycleChestIndex = this.state.recycleChestIndex;
+    const recycleHotbarIndex =
+      this.state.recycleSelection.kind === "hotbar"
+        ? this.state.recycleSelection.index
+        : null;
+    const recycleChestIndex =
+      this.state.recycleSelection.kind === "chest"
+        ? this.state.recycleSelection.index
+        : null;
     const chestSlots = this.chestHudCoordinator.getOpenChestSlots(
       this.state,
       this.selectors,
@@ -1452,8 +1473,8 @@ export class PixiHud {
     this.hubModalView.sync({
       screenWidth,
       screenHeight,
-      craftingVisible: this.state.craftingMenuOpen,
-      storageVisible: this.state.chestOpen,
+      craftingVisible: this.state.craftingPanel === "open",
+      storageVisible: this.state.storage.kind === "open",
       craftEntries,
       tabs: craftTabs,
       activeTab: this.state.craftingTab,
@@ -1486,7 +1507,7 @@ export class PixiHud {
       chestSlots: chestSlots ?? [],
       hotbarSlots: inventory?.hotbarSlots ?? emptyHotbarSlots(),
       hoveredChestRef: this.state.hoveredChestSlotRef,
-      heldChestRef: this.state.heldChestSlotRef,
+      heldChestRef: getHeldSlot(this.state.chestInteraction),
     });
 
     return craftEntries;
@@ -1569,8 +1590,7 @@ export class PixiHud {
   private tryRecycleHeldItem(ref: ChestSlotRef): void {
     if (ref.source === "hotbar") {
       if (this.canRecycleHotbarIndex(ref.index)) {
-        this.state.recycleHotbarIndex = ref.index;
-        this.state.recycleChestIndex = null;
+        this.state.recycleSelection = { kind: "hotbar", index: ref.index };
       }
       return;
     }
@@ -1585,8 +1605,7 @@ export class PixiHud {
     if (!this.canRecycleTypeId(chestSlot.typeId)) {
       return;
     }
-    this.state.recycleChestIndex = ref.index;
-    this.state.recycleHotbarIndex = null;
+    this.state.recycleSelection = { kind: "chest", index: ref.index };
   }
 
   private getVisibleCraftableTypeIds(): readonly ResourceId[] {

@@ -29,11 +29,13 @@ type PerformanceRates = {
 
 export class GameplayHudCoordinator {
   private readonly selectionToastDurationMs = 1600;
-  private selectedItemToastLabel: string | null = null;
-  private selectedItemToastColor = 0xf3f6ee;
-  private selectedItemToastShownAtMs = 0;
-  private hasSeenInitialHotbarSelection = false;
-  private lastHotbarActiveIndex: number | null = null;
+  private toast:
+    | { kind: "hidden" }
+    | { kind: "visible"; label: string; color: number; shownAtMs: number } = {
+    kind: "hidden",
+  };
+  private selection: { kind: "unseen" } | { kind: "selected"; index: number } =
+    { kind: "unseen" };
 
   public updateSelectionToast(options: {
     inventory: InventorySnapshot | undefined;
@@ -41,25 +43,30 @@ export class GameplayHudCoordinator {
     nowMs: number;
   }): boolean {
     const { inventory, hotbarActiveIndex, nowMs } = options;
-    if (hotbarActiveIndex === this.lastHotbarActiveIndex) {
-      return false;
-    }
-
-    this.lastHotbarActiveIndex = hotbarActiveIndex;
     if (hotbarActiveIndex === null) {
-      this.hasSeenInitialHotbarSelection = false;
+      this.selection = { kind: "unseen" };
       return false;
     }
+    if (
+      this.selection.kind === "selected" &&
+      this.selection.index === hotbarActiveIndex
+    )
+      return false;
+    const previous = this.selection;
+    this.selection = { kind: "selected", index: hotbarActiveIndex };
+    if (previous.kind === "unseen") return false;
 
     const slot = inventory?.hotbarSlots[hotbarActiveIndex] ?? null;
-    if (!this.hasSeenInitialHotbarSelection) {
-      this.hasSeenInitialHotbarSelection = true;
-      return false;
-    }
-
-    this.selectedItemToastLabel = buildSelectedItemLabel(slot);
-    this.selectedItemToastColor = getSelectedItemLabelColor(slot);
-    this.selectedItemToastShownAtMs = nowMs;
+    const label = buildSelectedItemLabel(slot);
+    this.toast =
+      label === null
+        ? { kind: "hidden" }
+        : {
+            kind: "visible",
+            label,
+            color: getSelectedItemLabelColor(slot),
+            shownAtMs: nowMs,
+          };
     return true;
   }
 
@@ -237,25 +244,27 @@ export class GameplayHudCoordinator {
   }): void {
     const alpha = this.getSelectionToastAlpha(options.nowMs);
     options.selectedItemToastView.sync(
-      this.selectedItemToastLabel,
+      this.toast.kind === "visible" ? this.toast.label : null,
       alpha,
-      this.selectedItemToastColor,
+      this.toast.kind === "visible" ? this.toast.color : 0xf3f6ee,
     );
   }
 
   public isSelectionToastVisible(nowMs: number): boolean {
-    return (
-      this.selectedItemToastLabel !== null &&
-      nowMs - this.selectedItemToastShownAtMs < this.selectionToastDurationMs
-    );
+    if (
+      this.toast.kind === "visible" &&
+      nowMs - this.toast.shownAtMs >= this.selectionToastDurationMs
+    )
+      this.toast = { kind: "hidden" };
+    return this.toast.kind === "visible";
   }
 
   private getSelectionToastAlpha(nowMs: number): number {
-    if (!this.isSelectionToastVisible(nowMs)) {
+    if (!this.isSelectionToastVisible(nowMs) || this.toast.kind !== "visible") {
       return 0;
     }
 
-    const elapsedMs = nowMs - this.selectedItemToastShownAtMs;
+    const elapsedMs = nowMs - this.toast.shownAtMs;
     const holdDurationMs = 850;
     const fadeDurationMs = this.selectionToastDurationMs - holdDurationMs;
     if (elapsedMs <= holdDurationMs) {

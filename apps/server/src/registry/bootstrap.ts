@@ -5,13 +5,13 @@ import {
 } from "@server/registry/registries.ts";
 import { getItemLikeTypeEntry } from "@server/registry/itemLikeRegistry.ts";
 
-let registriesBootstrapped = false;
+let registryState: "uninitialized" | "ready" = "uninitialized";
 
 /**
  * Registers all currently implemented concrete entity and item types.
  */
 export function bootstrapTypeRegistries(): void {
-  if (registriesBootstrapped) {
+  if (registryState === "ready") {
     return;
   }
 
@@ -20,7 +20,7 @@ export function bootstrapTypeRegistries(): void {
   validateRegistryContent();
 
   gameTypeRegistry.freeze();
-  registriesBootstrapped = true;
+  registryState = "ready";
 }
 
 function validateRegistryContent(): void {

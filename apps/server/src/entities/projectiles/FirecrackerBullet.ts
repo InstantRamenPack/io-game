@@ -17,8 +17,7 @@ export class FirecrackerBullet extends Projectile {
     createProjectileDefinitionForType("projectile:firecracker_bullet");
   private readonly split: NonNullable<ProjectileContent["split"]>;
 
-  private hitEnemy = false;
-  private hasSplit = false;
+  private splitState: "flying" | "impact_pending" | "split" = "flying";
 
   constructor(id: number, config: ProjectileSpawnConfig) {
     super(id, config);
@@ -35,15 +34,18 @@ export class FirecrackerBullet extends Projectile {
     const remainingRangeBefore = this.remainingRange;
     const shouldDespawn = super.resolvePostStep(world);
     const exhaustedRange = remainingRangeBefore > 0 && this.remainingRange <= 0;
-    if ((this.hitEnemy || exhaustedRange) && !this.hasSplit) {
-      this.hasSplit = true;
+    if (
+      (this.splitState === "impact_pending" || exhaustedRange) &&
+      this.splitState !== "split"
+    ) {
+      this.splitState = "split";
       this.spawnSplitProjectiles(world);
     }
     return shouldDespawn;
   }
 
   protected override applyImpact(world: World, target: Entity): void {
-    this.hitEnemy = true;
+    if (this.splitState !== "split") this.splitState = "impact_pending";
     super.applyImpact(world, target);
   }
 

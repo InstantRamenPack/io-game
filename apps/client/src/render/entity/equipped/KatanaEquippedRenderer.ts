@@ -1,9 +1,5 @@
 import { getItemRendering, getWeaponContent } from "@shared/content/catalog.ts";
-import {
-  KATANA_COMBO_LENGTH,
-  KATANA_STAB_STEP_INDEX,
-  shouldResetKatanaComboByCooldownMs,
-} from "@shared/gameplay/katanaCombo.ts";
+import { shouldResetKatanaComboByCooldownMs } from "@shared/gameplay/katanaCombo.ts";
 import type {
   EquippedAnimatedSyncInput,
   EquippedItemRenderer,
@@ -22,21 +18,21 @@ import {
 
 type KatanaComboPhase = "sweepDown" | "sweepUp" | "stab";
 
-type ChainBreakRecoverState = {
-  fromRotationOffset: number;
-  startMs: number;
-  durationMs: number;
-};
-
-type EntityKatanaState = {
-  comboStep: number;
-  lastAttackMs: number | null;
-  activePhase: KatanaComboPhase | null;
-  attackInProgress: boolean;
-  /** Held arc between chained attacks; cleared when recover starts or combo finishes. */
-  carryRotationOffset: number | null;
-  chainBreakRecover: ChainBreakRecoverState | null;
-};
+type EntityKatanaState =
+  | { kind: "idle" }
+  | { kind: "attacking"; phase: KatanaComboPhase; lastAttackMs: number }
+  | {
+      kind: "carrying";
+      nextPhase: "sweepUp" | "stab";
+      rotationOffset: number;
+      lastAttackMs: number;
+    }
+  | {
+      kind: "recovering";
+      fromRotationOffset: number;
+      startMs: number;
+      durationMs: number;
+    };
 
 /**
  * Held katana combo: sweep down and hold, sweep back to center, then a fast
@@ -56,24 +52,25 @@ export class KatanaEquippedRenderer
   }
 
   public override syncAnimated(input: EquippedAnimatedSyncInput): void {
-    const state = this.getOrCreateState(input.entity.id);
-    const phase = state.activePhase;
-
-    this.beginChainBreakRecoverIfNeeded(input, state);
-
-    if (!phase) {
+    const state = this.beginChainBreakRecoverIfNeeded(
+      input,
+      this.getOrCreateState(input.entity.id),
+    );
+    if (state.kind !== "attacking") {
       this.syncIdleOrCarryOrRecover(input, state);
       return;
     }
 
+    const phase = state.phase;
     const offsets = resolveKatanaSwingOffsets(
       input.renderManifest,
       input.facingLeft,
     );
 
     if (input.progress >= 0.999) {
-      this.finishAttackPhase(state, phase, offsets);
-      this.syncIdleOrCarryOrRecover(input, state);
+      const finished = this.finishAttackPhase(state, offsets);
+      this.stateByEntityId.set(input.entity.id, finished);
+      this.syncIdleOrCarryOrRecover(input, finished);
       return;
     }
 
@@ -108,76 +105,55 @@ export class KatanaEquippedRenderer
 
   public onAttackStart(context: EquippedRenderContext): void {
     const state = this.getOrCreateState(context.entity.id);
-    if (state.attackInProgress) {
-      return;
-    }
+    if (state.kind === "attacking") return;
 
     const weaponContent = getWeaponContent(context.typeId);
     const comboContent =
       weaponContent?.attackStyle === "swing" ? weaponContent.combo : undefined;
-    if (!comboContent) {
-      return;
-    }
+    if (!comboContent) return;
 
     const nowMs = performance.now();
-    state.chainBreakRecover = null;
-
-    if (
-      shouldResetKatanaComboByCooldownMs(
+    const continueChain =
+      state.kind === "carrying" &&
+      !shouldResetKatanaComboByCooldownMs(
         comboContent,
         context.attackAnimationDurationMs,
         state.lastAttackMs,
         nowMs,
-      )
-    ) {
-      state.comboStep = 0;
-      state.carryRotationOffset = null;
-    }
-
-    state.activePhase = this.resolvePhaseForComboStep(state.comboStep);
-    state.attackInProgress = true;
-    state.lastAttackMs = nowMs;
-    state.comboStep = (state.comboStep + 1) % KATANA_COMBO_LENGTH;
+      );
+    this.stateByEntityId.set(context.entity.id, {
+      kind: "attacking",
+      phase: continueChain ? state.nextPhase : "sweepDown",
+      lastAttackMs: nowMs,
+    });
   }
 
   private beginChainBreakRecoverIfNeeded(
     input: EquippedAnimatedSyncInput,
     state: EntityKatanaState,
-  ): void {
-    if (
-      state.attackInProgress ||
-      state.chainBreakRecover !== null ||
-      state.carryRotationOffset === null ||
-      state.lastAttackMs === null
-    ) {
-      return;
-    }
-
+  ): EntityKatanaState {
+    if (state.kind !== "carrying") return state;
     const weaponContent = getWeaponContent(input.typeId);
     const comboContent =
       weaponContent?.attackStyle === "swing" ? weaponContent.combo : undefined;
-    if (!comboContent) {
-      return;
-    }
-
     if (
+      !comboContent ||
       !shouldResetKatanaComboByCooldownMs(
         comboContent,
         input.attackAnimationDurationMs,
         state.lastAttackMs,
         performance.now(),
       )
-    ) {
-      return;
-    }
-
-    state.chainBreakRecover = {
-      fromRotationOffset: state.carryRotationOffset,
+    )
+      return state;
+    const recovering: EntityKatanaState = {
+      kind: "recovering",
+      fromRotationOffset: state.rotationOffset,
       startMs: performance.now(),
       durationMs: input.attackAnimationDurationMs,
     };
-    state.carryRotationOffset = null;
-    state.comboStep = 0;
+    this.stateByEntityId.set(input.entity.id, recovering);
+    return recovering;
   }
 
   private syncIdleOrCarryOrRecover(
@@ -189,54 +165,49 @@ export class KatanaEquippedRenderer
       input.facingLeft,
     );
 
-    const recover = state.chainBreakRecover;
-    if (recover) {
-      const elapsedMs = performance.now() - recover.startMs;
-      const progress = elapsedMs / Math.max(1, recover.durationMs);
+    if (state.kind === "recovering") {
+      const elapsedMs = performance.now() - state.startMs;
+      const progress = elapsedMs / Math.max(1, state.durationMs);
       const rotationOffset = katanaChainBreakRecoverRotationOffset(
         progress,
-        recover.fromRotationOffset,
+        state.fromRotationOffset,
         offsets.startOffset,
       );
       this.applyPose(input, rotationOffset);
       if (progress >= 1) {
-        state.chainBreakRecover = null;
+        this.stateByEntityId.set(input.entity.id, { kind: "idle" });
       }
       return;
     }
 
-    this.applyPose(input, state.carryRotationOffset);
+    this.applyPose(
+      input,
+      state.kind === "carrying" ? state.rotationOffset : null,
+    );
   }
 
   private finishAttackPhase(
-    state: EntityKatanaState,
-    phase: KatanaComboPhase,
+    state: Extract<EntityKatanaState, { kind: "attacking" }>,
     offsets: ReturnType<typeof resolveKatanaSwingOffsets>,
-  ): void {
-    state.attackInProgress = false;
-    state.activePhase = null;
-
-    if (phase === "sweepDown") {
-      state.carryRotationOffset = offsets.endOffset;
-      return;
+  ): EntityKatanaState {
+    switch (state.phase) {
+      case "sweepDown":
+        return {
+          kind: "carrying",
+          nextPhase: "sweepUp",
+          rotationOffset: offsets.endOffset,
+          lastAttackMs: state.lastAttackMs,
+        };
+      case "sweepUp":
+        return {
+          kind: "carrying",
+          nextPhase: "stab",
+          rotationOffset: offsets.startOffset,
+          lastAttackMs: state.lastAttackMs,
+        };
+      case "stab":
+        return { kind: "idle" };
     }
-
-    if (phase === "sweepUp") {
-      state.carryRotationOffset = offsets.startOffset;
-      return;
-    }
-
-    state.carryRotationOffset = null;
-  }
-
-  private resolvePhaseForComboStep(comboStep: number): KatanaComboPhase {
-    if (comboStep === KATANA_STAB_STEP_INDEX) {
-      return "stab";
-    }
-    if (comboStep === 1) {
-      return "sweepUp";
-    }
-    return "sweepDown";
   }
 
   private applyPose(
@@ -276,14 +247,7 @@ export class KatanaEquippedRenderer
     if (existing) {
       return existing;
     }
-    const created: EntityKatanaState = {
-      comboStep: 0,
-      lastAttackMs: null,
-      activePhase: null,
-      attackInProgress: false,
-      carryRotationOffset: null,
-      chainBreakRecover: null,
-    };
+    const created: EntityKatanaState = { kind: "idle" };
     this.stateByEntityId.set(entityId, created);
     return created;
   }

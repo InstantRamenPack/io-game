@@ -1,0 +1,8 @@
+{
+  "label": "Village Palisade",
+  "maxHp": 0,
+  "collisionMode": "static",
+  "hitboxProfiles": {
+    "default": [{ "width": 32, "height": 32, "offsetX": 0, "offsetY": 0 }]
+  }
+}

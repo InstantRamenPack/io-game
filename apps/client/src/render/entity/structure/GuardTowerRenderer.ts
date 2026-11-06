@@ -1,56 +1,57 @@
-// Scaffolded by scripts/generate-content-manifest.ts. Safe to edit; the generator will not overwrite this file.
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
-import type * as PIXI from "pixi.js";
-
-const FILL_COLOR = 0x616161;
-const STROKE_COLOR = 0x303030;
-
-function darkenColor(hex: number, factor: number): number {
-  const r = Math.floor(((hex >> 16) & 0xff) * factor);
-  const g = Math.floor(((hex >> 8) & 0xff) * factor);
-  const b = Math.floor((hex & 0xff) * factor);
-  return (r << 16) | (g << 8) | b;
-}
-
-function lightenColor(hex: number, amount: number): number {
-  const r = Math.min(255, ((hex >> 16) & 0xff) + amount);
-  const g = Math.min(255, ((hex >> 8) & 0xff) + amount);
-  const b = Math.min(255, (hex & 0xff) + amount);
-  return (r << 16) | (g << 8) | b;
-}
+import {
+  VILLAGE,
+  drawVillagePlanks,
+} from "@client/render/village/VillageArt.ts";
+import type { Graphics } from "pixi.js";
 
 export class GuardTowerRenderer extends BaseEntityRenderer {
-  protected getFillColor(_entity: ClientEntity): number {
-    return FILL_COLOR;
+  protected getFillColor(): number {
+    return VILLAGE.timberLight;
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: Graphics,
     entity: ClientEntity,
-    fillColor: number,
+    fill: number,
     alpha: number,
     lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const { minX, minY, width, height } = entity.hitboxBounds;
-    const floorColor = lightenColor(fillColor, 45);
-
-    graphics
-      .roundRect(minX, minY, width, height, 6)
-      .fill({ color: floorColor, alpha: alpha * 0.45 });
-
-    for (const rect of entity.hitboxes) {
-      graphics
-        .roundRect(
-          rect.offsetX - rect.width / 2,
-          rect.offsetY - rect.height / 2,
-          rect.width,
-          rect.height,
-          3,
-        )
-        .fill({ color: darkenColor(fillColor, 0.62), alpha })
-        .stroke({ width: 2, color: STROKE_COLOR, alpha: lineAlpha });
+    g.clear();
+    const b = entity.hitboxBounds,
+      x = b.minX,
+      y = b.minY,
+      w = b.width,
+      h = b.height;
+    drawVillagePlanks(g, x, y, w, h, fill, alpha);
+    g.rect(x, y, w, h).stroke({
+      width: 3,
+      color: VILLAGE.outline,
+      alpha: lineAlpha,
+    });
+    g.rect(x + 9, y + 9, w - 18, h - 18)
+      .fill({ color: VILLAGE.olive, alpha: alpha * 0.8 })
+      .stroke({ width: 2, color: VILLAGE.timber, alpha: lineAlpha });
+    g.rect(x + w * 0.36, y + h * 0.4, w * 0.28, h * 0.3)
+      .fill({ color: VILLAGE.timber, alpha })
+      .stroke({ width: 2, color: VILLAGE.outline, alpha: lineAlpha });
+    for (const py of [y + h * 0.48, y + h * 0.57]) {
+      g.moveTo(x + w * 0.4, py)
+        .lineTo(x + w * 0.6, py)
+        .stroke({ width: 2, color: VILLAGE.woodLight, alpha });
     }
+    for (const px of [x + 2, x + w - 13]) {
+      for (const py of [y + 2, y + h - 13]) {
+        g.rect(px, py, 11, 11)
+          .fill({ color: VILLAGE.timber, alpha })
+          .stroke({ width: 1, color: VILLAGE.outline, alpha: lineAlpha });
+        g.rect(px + 3, py + 3, 5, 5).fill({ color: VILLAGE.woodLight, alpha });
+      }
+    }
+    g.moveTo(b.centerX - 10, y + 22)
+      .lineTo(b.centerX, y + 16)
+      .lineTo(b.centerX + 10, y + 22)
+      .stroke({ width: 3, color: VILLAGE.linen, alpha: alpha * 0.8 });
   }
 }

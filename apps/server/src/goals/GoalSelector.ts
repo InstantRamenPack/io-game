@@ -9,8 +9,7 @@ export class GoalSelector<TSelf extends GoalActor = GoalActor> {
   private readonly goals: Array<{
     goal: Goal<TSelf>;
     controlMask: number;
-    active: boolean;
-    desired: boolean;
+    state: "inactive" | "starting" | "active" | "stopping";
   }> = [];
 
   /**
@@ -21,8 +20,7 @@ export class GoalSelector<TSelf extends GoalActor = GoalActor> {
     this.goals.push({
       goal,
       controlMask: this.resolveControlMask(goal.controls),
-      active: false,
-      desired: false,
+      state: "inactive",
     });
     this.goals.sort((left, right) => left.goal.priority - right.goal.priority);
   }
@@ -33,11 +31,10 @@ export class GoalSelector<TSelf extends GoalActor = GoalActor> {
    */
   public clear(ctx: GoalContext<TSelf>): void {
     for (const scheduled of this.goals) {
-      if (scheduled.active) {
+      if (scheduled.state === "active") {
         scheduled.goal.stop(ctx);
       }
-      scheduled.active = false;
-      scheduled.desired = false;
+      scheduled.state = "inactive";
     }
   }
 
@@ -49,37 +46,42 @@ export class GoalSelector<TSelf extends GoalActor = GoalActor> {
     let claimedControlsMask = 0;
 
     for (const scheduled of this.goals) {
-      scheduled.desired = false;
       if ((claimedControlsMask & scheduled.controlMask) !== 0) {
+        scheduled.state =
+          scheduled.state === "active" ? "stopping" : "inactive";
         continue;
       }
 
-      const eligible = scheduled.active
-        ? scheduled.goal.shouldContinue(ctx)
-        : scheduled.goal.canStart(ctx);
+      const eligible =
+        scheduled.state === "active"
+          ? scheduled.goal.shouldContinue(ctx)
+          : scheduled.goal.canStart(ctx);
       if (!eligible) {
+        scheduled.state =
+          scheduled.state === "active" ? "stopping" : "inactive";
         continue;
       }
 
-      scheduled.desired = true;
+      scheduled.state = scheduled.state === "active" ? "active" : "starting";
       claimedControlsMask |= scheduled.controlMask;
     }
 
     for (const scheduled of this.goals) {
-      if (scheduled.active && !scheduled.desired) {
+      if (scheduled.state === "stopping") {
         scheduled.goal.stop(ctx);
       }
     }
 
     for (const scheduled of this.goals) {
-      if (scheduled.desired && !scheduled.active) {
+      if (scheduled.state === "starting") {
         scheduled.goal.start(ctx);
       }
     }
 
     for (const scheduled of this.goals) {
-      scheduled.active = scheduled.desired;
-      if (scheduled.active) {
+      if (scheduled.state === "starting") scheduled.state = "active";
+      else if (scheduled.state === "stopping") scheduled.state = "inactive";
+      if (scheduled.state === "active") {
         scheduled.goal.tick(ctx);
       }
     }
@@ -88,7 +90,7 @@ export class GoalSelector<TSelf extends GoalActor = GoalActor> {
     const requestedControlMask = GOAL_CONTROL_MASK[control];
     for (const scheduled of this.goals) {
       if (
-        scheduled.active &&
+        (scheduled.state === "active" || scheduled.state === "stopping") &&
         (scheduled.controlMask & requestedControlMask) !== 0
       ) {
         return true;

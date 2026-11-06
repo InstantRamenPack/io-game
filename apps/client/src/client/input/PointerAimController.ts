@@ -27,13 +27,14 @@ type BindOptions = {
 export class PointerAimController {
   private renderer?: PixiRenderer;
   private bindOptions?: BindOptions;
-  private pointerViewTarget: HTMLCanvasElement | null = null;
+  private binding:
+    | { kind: "unbound" }
+    | { kind: "bound"; view: HTMLCanvasElement } = { kind: "unbound" };
   private pointerClientX: number | null = null;
   private pointerClientY: number | null = null;
   private pointerAimTarget?: AimTarget;
   private lastSentAimTheta?: number;
   private lastSentAimAtMs = Number.NEGATIVE_INFINITY;
-  private bound = false;
 
   private readonly handlePointerDown = (event: PointerEvent): void => {
     const options = this.bindOptions;
@@ -121,12 +122,16 @@ export class PointerAimController {
   public bind(options: BindOptions): void {
     this.bindOptions = options;
     this.renderer = options.renderer;
-    if (this.bound) {
+    if (this.binding.kind === "bound") {
       return;
     }
 
     const view = options.renderer.getView();
-    this.pointerViewTarget = view;
+    if (!view)
+      throw new Error(
+        "Cannot bind pointer input before the renderer canvas is ready.",
+      );
+    this.binding = { kind: "bound", view };
     view?.addEventListener("pointerdown", this.handlePointerDown);
     view?.addEventListener("pointermove", this.handlePointerMove);
     window.addEventListener("pointerup", this.handlePointerUp);
@@ -137,19 +142,18 @@ export class PointerAimController {
       this.handlePointerViewRectInvalidation,
       true,
     );
-    this.bound = true;
   }
 
   public unbind(): void {
-    if (!this.bound) {
+    if (this.binding.kind === "unbound") {
       return;
     }
 
-    this.pointerViewTarget?.removeEventListener(
+    this.binding.view.removeEventListener(
       "pointerdown",
       this.handlePointerDown,
     );
-    this.pointerViewTarget?.removeEventListener(
+    this.binding.view.removeEventListener(
       "pointermove",
       this.handlePointerMove,
     );
@@ -164,8 +168,7 @@ export class PointerAimController {
       this.handlePointerViewRectInvalidation,
       true,
     );
-    this.pointerViewTarget = null;
-    this.bound = false;
+    this.binding = { kind: "unbound" };
   }
 
   public reset(): void {

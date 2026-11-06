@@ -151,6 +151,17 @@ export type ProceduralVillageConfig = {
     bspRingPartitionMinAxis: number;
     sectorEdgeMargin: number;
     extractionVillageHeight: number;
+    fortification: {
+      redVillageCount: number;
+      wallThickness: number;
+      entranceWidth: number;
+      interiorInset: number;
+      guardOffset: number;
+      guardSpacing: number;
+      guardRows: number;
+      redGuardTypes: readonly ResourceId[];
+      extractionGuardTypes: readonly ResourceId[];
+    };
   };
   defaultVillageRoomTemplates?: Record<
     ProceduralVillageKind,

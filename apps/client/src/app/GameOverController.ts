@@ -26,9 +26,17 @@ export function createGameOverController({
   const playAgainBtn = elements.gameOverPlayAgainBtn;
   const homeBtn = elements.gameOverHomeBtn;
 
-  let suppressNextClose = false;
+  const state: {
+    kind: "hidden" | "win" | "lose";
+    closePolicy: "hide" | "preserve_once";
+  } = { kind: "hidden", closePolicy: "hide" };
+
+  function syncVisibility(): void {
+    if (overlay) overlay.hidden = state.kind === "hidden";
+  }
 
   function showWin(msg: GameCompleteMessage): void {
+    state.kind = "win";
     if (kickerEl) kickerEl.textContent = "Extraction Complete";
     if (titleEl) {
       titleEl.textContent = "YOUR TEAM ESCAPED";
@@ -41,10 +49,11 @@ export function createGameOverController({
     }
     if (wavesEl) wavesEl.textContent = String(msg.wavesCompleted);
     if (playAgainBtn) playAgainBtn.hidden = false;
-    if (overlay) overlay.hidden = false;
+    syncVisibility();
   }
 
   function showLose(msg: GameOverMessage): void {
+    state.kind = "lose";
     if (kickerEl) kickerEl.textContent = "All Players Down";
     if (titleEl) {
       titleEl.textContent = "YOU WERE OVERWHELMED";
@@ -57,16 +66,17 @@ export function createGameOverController({
     }
     if (wavesEl) wavesEl.textContent = String(msg.wavesCompleted);
     if (playAgainBtn) playAgainBtn.hidden = false;
-    if (overlay) overlay.hidden = false;
+    syncVisibility();
   }
 
   function hide(): void {
-    if (overlay) overlay.hidden = true;
+    state.kind = "hidden";
+    syncVisibility();
   }
 
   function returnToMenu(): void {
     hide();
-    suppressNextClose = true;
+    state.closePolicy = "preserve_once";
     gameClient.stop();
     sessionUiController.showMenu();
   }
@@ -90,18 +100,18 @@ export function createGameOverController({
   homeBtn?.addEventListener("click", returnToMenu);
 
   gameClient.onGameCompleted((msg) => {
-    suppressNextClose = true;
+    state.closePolicy = "preserve_once";
     showWin(msg);
   });
 
   gameClient.onGameOver((msg) => {
-    suppressNextClose = true;
+    state.closePolicy = "preserve_once";
     showLose(msg);
   });
 
   gameClient.networkClient.onClose(() => {
-    if (suppressNextClose) {
-      suppressNextClose = false;
+    if (state.closePolicy === "preserve_once") {
+      state.closePolicy = "hide";
       return;
     }
     hide();

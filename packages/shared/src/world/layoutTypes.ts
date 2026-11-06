@@ -87,6 +87,15 @@ export type ProceduralVillagePlan = ProceduralRect & {
   danger: "low" | "medium" | "high" | "boss";
   lootTier: ProceduralLootSpec["rewardTier"];
   poiRoles: ProceduralVillagePoiRole[];
+  fortification:
+    | { kind: "open" }
+    | {
+        kind: "walled";
+        entrance: ProceduralPoint & {
+          side: "north" | "south" | "east" | "west";
+          width: number;
+        };
+      };
 };
 
 export type ProceduralForestCamp = ProceduralPoint & {
@@ -164,6 +173,7 @@ export type ProceduralPoiFeature = ProceduralRect & {
     | "village_motor_pool"
     | "village_command_post"
     | "village_helipad"
+    | "village_entrance"
     | "forest_spawn_camp"
     | `dungeon_${DungeonRoomRole}`;
   center: ProceduralPoint;

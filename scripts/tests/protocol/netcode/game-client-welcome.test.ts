@@ -19,7 +19,8 @@ function makeClientHarness(): {
   let readyCount = 0;
   let resetCount = 0;
   const client = Object.create(GameClient.prototype) as GameClientHarness;
-  client["pendingPlayerName"] = "Ray";
+  client["session"] = { kind: "joining", playerName: "Ray" };
+  client["lobbyPhase"] = { kind: "playground" };
   client["sessionReadyHandlers"] = [
     () => {
       readyCount += 1;
@@ -54,12 +55,12 @@ describe("game client welcome resolution", () => {
 
     resolveWelcomeFromSnapshot(client);
     expect(client.playerEntityId).toBe(7);
-    expect(client["currentWorldId"]).toBeUndefined();
+    expect((client["session"] as { worldId?: string }).worldId).toBeUndefined();
     expect(getReadyCount()).toBe(1);
 
     client.onWelcome(7, "world-1");
     expect(client.playerEntityId).toBe(7);
-    expect(client["currentWorldId"]).toBe("world-1");
+    expect((client["session"] as { worldId?: string }).worldId).toBe("world-1");
     expect(getResetCount()).toBe(0);
     expect(getReadyCount()).toBe(1);
   });
@@ -71,7 +72,7 @@ describe("game client welcome resolution", () => {
     client.onWelcome(8, "world-2");
 
     expect(client.playerEntityId).toBe(8);
-    expect(client["currentWorldId"]).toBe("world-2");
+    expect((client["session"] as { worldId?: string }).worldId).toBe("world-2");
     expect(getResetCount()).toBe(1);
     expect(getReadyCount()).toBe(2);
   });
@@ -83,7 +84,7 @@ describe("game client welcome resolution", () => {
     client.onWelcome(7);
 
     expect(client.playerEntityId).toBe(7);
-    expect(client["currentWorldId"]).toBe("world-1");
+    expect((client["session"] as { worldId?: string }).worldId).toBe("world-1");
     expect(getResetCount()).toBe(0);
     expect(getReadyCount()).toBe(1);
   });

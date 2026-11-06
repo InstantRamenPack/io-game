@@ -30,7 +30,22 @@ export class RangedWeapon extends Weapon {
   private baselineRangeMultiplier = 1;
 
   /** Reload timer in fixed ticks. */
-  protected reloadTicksRemaining = 0;
+  private reloadState:
+    | { kind: "ready" }
+    | { kind: "reloading"; ticksRemaining: number } = { kind: "ready" };
+
+  protected get reloadTicksRemaining(): number {
+    return this.reloadState.kind === "reloading"
+      ? this.reloadState.ticksRemaining
+      : 0;
+  }
+
+  protected beginReload(): void {
+    this.reloadState =
+      this.reloadTicks > 0
+        ? { kind: "reloading", ticksRemaining: this.reloadTicks }
+        : { kind: "ready" };
+  }
 
   constructor(
     cooldownTicks: number,
@@ -55,17 +70,17 @@ export class RangedWeapon extends Weapon {
     const owner = this.resolveOwner(world);
     if (
       this.ammoInMag <= 0 &&
-      this.reloadTicksRemaining <= 0 &&
+      this.reloadState.kind === "ready" &&
       this.canReload(owner)
     ) {
-      this.reloadTicksRemaining = this.reloadTicks;
+      this.beginReload();
     }
 
-    if (this.reloadTicksRemaining > 0) {
-      this.reloadTicksRemaining -= 1;
-      if (this.reloadTicksRemaining <= 0) {
+    if (this.reloadState.kind === "reloading") {
+      this.reloadState.ticksRemaining -= 1;
+      if (this.reloadState.ticksRemaining <= 0) {
+        this.reloadState = { kind: "ready" };
         if (!this.completeReload(owner)) {
-          this.reloadTicksRemaining = 0;
           this.ammoInMag = 0;
           return;
         }
@@ -77,7 +92,7 @@ export class RangedWeapon extends Weapon {
   /** @returns True if weapon can hit now (has ammo, not reloading, cooldown ready). */
   public override canHit(): boolean {
     return (
-      super.canHit() && this.ammoInMag > 0 && this.reloadTicksRemaining <= 0
+      super.canHit() && this.ammoInMag > 0 && this.reloadState.kind === "ready"
     );
   }
 
@@ -116,7 +131,7 @@ export class RangedWeapon extends Weapon {
     this.resetCooldown();
 
     if (this.ammoInMag <= 0 && this.canReload(owner)) {
-      this.reloadTicksRemaining = this.reloadTicks;
+      this.beginReload();
     }
 
     return true;
@@ -125,13 +140,13 @@ export class RangedWeapon extends Weapon {
   public requestReload(owner: Entity | undefined): boolean {
     if (
       this.ammoInMag >= this.magSize ||
-      this.reloadTicksRemaining > 0 ||
+      this.reloadState.kind === "reloading" ||
       !this.canReload(owner)
     ) {
       return false;
     }
 
-    this.reloadTicksRemaining = this.reloadTicks;
+    this.beginReload();
     return true;
   }
 

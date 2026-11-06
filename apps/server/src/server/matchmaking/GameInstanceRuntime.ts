@@ -49,14 +49,17 @@ export class GameInstanceRuntime {
     string,
     number
   >();
-  // clientId → world.tick when the player last became alive (cleared on death)
-  private readonly playerAliveSinceTick = new Map<string, number>();
+  // Life transitions retain respawn timing for longest-alive spectating.
+  private readonly playerLifeByClientId = new Map<
+    string,
+    { kind: "alive"; sinceTick: number } | { kind: "dead" }
+  >();
   // clientId → entity ID of the player being spectated (null = no target)
   private readonly spectateTargetIdByClientId = new Map<
     string,
     number | null
   >();
-  private gameFailed = false;
+  private outcome: "running" | "failed" = "running";
 
   constructor(
     gameConfig: GameConfig,
@@ -191,7 +194,10 @@ export class GameInstanceRuntime {
     this.playerIdByClientId.set(clientId, playerId);
     this.lastProcessedInputSequenceByClientId.set(clientId, -1);
     this.lastProcessedActionSequenceByClientId.set(clientId, -1);
-    this.playerAliveSinceTick.set(clientId, this.world.tick);
+    this.playerLifeByClientId.set(clientId, {
+      kind: "alive",
+      sinceTick: this.world.tick,
+    });
     this.spectateTargetIdByClientId.set(clientId, null);
     return playerId;
   }
@@ -201,7 +207,7 @@ export class GameInstanceRuntime {
     const playerName = this.getPlayer(clientId)?.name;
     this.lastProcessedInputSequenceByClientId.delete(clientId);
     this.lastProcessedActionSequenceByClientId.delete(clientId);
-    this.playerAliveSinceTick.delete(clientId);
+    this.playerLifeByClientId.delete(clientId);
     this.spectateTargetIdByClientId.delete(clientId);
     this.spawnSlotByClientId.delete(clientId);
     const playerId = this.playerIdByClientId.get(clientId);
@@ -250,7 +256,7 @@ export class GameInstanceRuntime {
   }
 
   public isGameFailed(): boolean {
-    return this.gameFailed;
+    return this.outcome === "failed";
   }
 
   private postStepProcessing(wasNightBeforeStep: boolean): void {
@@ -265,7 +271,10 @@ export class GameInstanceRuntime {
         const player = this.world.get<Player>(playerId);
         if (player && !player.alive) {
           player.respawn(this.world, this.getSpawnPositionForClient(clientId));
-          this.playerAliveSinceTick.set(clientId, this.world.tick);
+          this.playerLifeByClientId.set(clientId, {
+            kind: "alive",
+            sinceTick: this.world.tick,
+          });
           this.sendSpectateUpdate(clientId, null);
         }
       }
@@ -280,21 +289,27 @@ export class GameInstanceRuntime {
       }
 
       if (player.alive) {
-        if (!this.playerAliveSinceTick.has(clientId)) {
-          this.playerAliveSinceTick.set(clientId, this.world.tick);
+        if (this.playerLifeByClientId.get(clientId)?.kind !== "alive") {
+          this.playerLifeByClientId.set(clientId, {
+            kind: "alive",
+            sinceTick: this.world.tick,
+          });
         }
       } else {
         deadCount++;
-        if (this.playerAliveSinceTick.has(clientId)) {
+        if (this.playerLifeByClientId.get(clientId)?.kind === "alive") {
           // Player just died this tick
-          this.playerAliveSinceTick.delete(clientId);
+          this.playerLifeByClientId.set(clientId, { kind: "dead" });
           if (this.isPlayground) {
             // Instant respawn at spawn in playground
             player.respawn(
               this.world,
               this.getSpawnPositionForClient(clientId),
             );
-            this.playerAliveSinceTick.set(clientId, this.world.tick);
+            this.playerLifeByClientId.set(clientId, {
+              kind: "alive",
+              sinceTick: this.world.tick,
+            });
             deadCount--;
           }
         }
@@ -319,11 +334,11 @@ export class GameInstanceRuntime {
 
     if (
       !this.isPlayground &&
-      !this.gameFailed &&
+      this.outcome === "running" &&
       this.playerIdByClientId.size > 0 &&
       deadCount === this.playerIdByClientId.size
     ) {
-      this.gameFailed = true;
+      this.outcome = "failed";
     }
   }
 
@@ -331,9 +346,9 @@ export class GameInstanceRuntime {
     let minTick = Infinity;
     let targetEntityId: number | null = null;
     for (const [clientId, playerId] of this.playerIdByClientId) {
-      const aliveSince = this.playerAliveSinceTick.get(clientId);
-      if (aliveSince !== undefined && aliveSince < minTick) {
-        minTick = aliveSince;
+      const life = this.playerLifeByClientId.get(clientId);
+      if (life?.kind === "alive" && life.sinceTick < minTick) {
+        minTick = life.sinceTick;
         targetEntityId = playerId;
       }
     }

@@ -20,16 +20,8 @@ export function createDeathController({
   const respawnBtn = elements.respawnBtn;
   const spectateHud = elements.spectateHud;
   const spectateHudName = elements.spectateHudName;
-  let releaseDeathSuppression: (() => void) | undefined;
-
   const setSuppressed = (suppressed: boolean): void => {
-    if (suppressed) {
-      releaseDeathSuppression ??=
-        gameClient.acquireMovementSuppression("death");
-    } else {
-      releaseDeathSuppression?.();
-      releaseDeathSuppression = undefined;
-    }
+    gameClient.setMovementSuppression("death", suppressed);
   };
 
   const setVisible = (visible: boolean): void => {

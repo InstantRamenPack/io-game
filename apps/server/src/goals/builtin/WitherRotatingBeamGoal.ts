@@ -26,38 +26,49 @@ const BULLET_SEEK_RADIUS = 900;
 export class WitherRotatingBeamGoal<
   TSelf extends Entity & GoalActor = Entity & GoalActor,
 > extends Goal<TSelf> {
-  private ticksUntilNext: number;
-  private ticksRemaining = 0;
-  private beamAngle = 0;
-  private bulletCooldown = 0;
+  private state:
+    | { kind: "cooldown"; ticksRemaining: number }
+    | { kind: "ready" | "finished" }
+    | {
+        kind: "firing";
+        ticksRemaining: number;
+        beamAngle: number;
+        bulletCooldown: number;
+      } = { kind: "cooldown", ticksRemaining: INTERVAL_TICKS };
 
   constructor(priority: number) {
     super(priority, ["attack"]);
-    this.ticksUntilNext = INTERVAL_TICKS;
+    this.state = { kind: "cooldown", ticksRemaining: INTERVAL_TICKS };
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
     if (!ctx.self.targetId) return false;
-    if (this.ticksUntilNext > 0) {
-      this.ticksUntilNext--;
+    if (this.state.kind === "cooldown") {
+      this.state.ticksRemaining--;
+      if (this.state.ticksRemaining <= 0) this.state = { kind: "ready" };
       return false;
     }
-    return true;
+    return this.state.kind === "ready";
   }
 
   public override start(_ctx: GoalContext<TSelf>): void {
-    this.ticksRemaining = DURATION_TICKS;
-    this.beamAngle = 0;
-    this.bulletCooldown = 0;
+    this.state = {
+      kind: "firing",
+      ticksRemaining: DURATION_TICKS,
+      beamAngle: 0,
+      bulletCooldown: 0,
+    };
   }
 
   public override tick(ctx: GoalContext<TSelf>): void {
+    const state = this.state;
+    if (state.kind !== "firing") return;
     const { world, self } = ctx;
-    this.ticksRemaining--;
+    state.ticksRemaining--;
 
     // Fire 4 rotating beams at the current angle offset
     for (let i = 0; i < 4; i++) {
-      const angle = this.beamAngle + (i * Math.PI) / 2;
+      const angle = state.beamAngle + (i * Math.PI) / 2;
       const dx = Math.cos(angle);
       const dy = Math.sin(angle);
       const perpDx = -dy;
@@ -97,23 +108,24 @@ export class WitherRotatingBeamGoal<
     }
 
     // Advance rotation clockwise
-    this.beamAngle += ROTATION_PER_TICK;
+    state.beamAngle += ROTATION_PER_TICK;
 
     // Periodically fire bullets at all nearby players
-    if (this.bulletCooldown <= 0) {
+    if (state.bulletCooldown <= 0) {
       this.fireBulletsAtPlayers(ctx);
-      this.bulletCooldown = BULLET_INTERVAL_TICKS;
+      state.bulletCooldown = BULLET_INTERVAL_TICKS;
     } else {
-      this.bulletCooldown--;
+      state.bulletCooldown--;
     }
+    if (state.ticksRemaining <= 0) this.state = { kind: "finished" };
   }
 
   public override shouldContinue(_ctx: GoalContext<TSelf>): boolean {
-    return this.ticksRemaining > 0;
+    return this.state.kind === "firing";
   }
 
   public override stop(_ctx: GoalContext<TSelf>): void {
-    this.ticksUntilNext = INTERVAL_TICKS;
+    this.state = { kind: "cooldown", ticksRemaining: INTERVAL_TICKS };
   }
 
   private fireBulletsAtPlayers(ctx: GoalContext<TSelf>): void {

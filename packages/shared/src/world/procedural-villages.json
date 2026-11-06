@@ -6,7 +6,30 @@
     "bspMinPartitionAxis": 320,
     "bspRingPartitionMinAxis": 208,
     "sectorEdgeMargin": 64,
-    "extractionVillageHeight": 1728
+    "extractionVillageHeight": 1728,
+    "fortification": {
+      "redVillageCount": 1,
+      "wallThickness": 32,
+      "entranceWidth": 160,
+      "interiorInset": 112,
+      "guardOffset": 96,
+      "guardSpacing": 64,
+      "guardRows": 3,
+      "redGuardTypes": [
+        "enemy:police",
+        "enemy:ranger",
+        "enemy:commander",
+        "enemy:shoota"
+      ],
+      "extractionGuardTypes": [
+        "enemy:sniper",
+        "enemy:ranger",
+        "enemy:commander",
+        "enemy:police",
+        "enemy:ranger",
+        "enemy:megaknight"
+      ]
+    }
   },
   "defaultVillageRoomTemplates": {
     "house": [

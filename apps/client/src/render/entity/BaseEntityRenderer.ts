@@ -1,3 +1,4 @@
+import { TimedAnimation } from "@client/render/TimedAnimation.ts";
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import type { PixiRenderer } from "@client/render/PixiRenderer.ts";
 import type {
@@ -68,16 +69,17 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
   protected readonly debugContainer?: PIXI.Container;
   protected readonly debugGraphic?: PIXI.Graphics;
 
-  private damageFlashRemainingMs = 0;
-  private damageFlashDurationMs = 150;
-  private attackAnimationRemainingMs = 0;
-  private attackAnimationDurationMs = 0;
+  private readonly damageFlash = new TimedAnimation();
+  private readonly attackAnimation = new TimedAnimation();
   private lastVisualVersion = -1;
   private lastHealthVersion = -1;
   private lastArmorVisualKey = "";
   private lastAttackCooldownTicksRemaining = 0;
-  private equippedRenderer: EquippedItemRenderer | null = null;
-  private equippedRendererTypeId: ResourceId | null = null;
+  private equippedRenderer:
+    | { kind: "none" }
+    | { kind: "ready"; typeId: ResourceId; renderer: EquippedItemRenderer } = {
+    kind: "none",
+  };
   private equippedContentCache: EquippedContentCache | null = null;
 
   constructor(
@@ -191,7 +193,7 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
       equippedWeaponContent !== undefined &&
       cooldownTicksRemaining === equippedWeaponContent.cooldownTicks &&
       this.lastAttackCooldownTicksRemaining === cooldownTicksRemaining &&
-      this.attackAnimationRemainingMs <= 0;
+      this.attackAnimation.remainingMs <= 0;
     if (
       cooldownTicksRemaining > 0 &&
       (this.lastAttackCooldownTicksRemaining <= 0 ||
@@ -208,14 +210,8 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
     entity: ClientEntity,
     presentation?: EntityPresentationState,
   ): void {
-    this.damageFlashRemainingMs = Math.max(
-      0,
-      this.damageFlashRemainingMs - deltaMs,
-    );
-    this.attackAnimationRemainingMs = Math.max(
-      0,
-      this.attackAnimationRemainingMs - deltaMs,
-    );
+    this.damageFlash.advance(deltaMs);
+    this.attackAnimation.advance(deltaMs);
     this.syncDamageFlashVisual();
     this.syncEquippedItemAnimation(
       entity,
@@ -239,11 +235,12 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
       return;
     }
 
-    this.attackAnimationDurationMs = resolveAttackAnimationDurationMs(
-      weaponContent,
-      this.pixiRenderer.getEffectiveSimulationTickRate(),
+    this.attackAnimation.start(
+      resolveAttackAnimationDurationMs(
+        weaponContent,
+        this.pixiRenderer.getEffectiveSimulationTickRate(),
+      ),
     );
-    this.attackAnimationRemainingMs = this.attackAnimationDurationMs;
     this.getEquippedItemRenderer(
       equippedItem.typeId,
       weaponContent.attackStyle,
@@ -259,8 +256,7 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
   }
 
   public triggerDamageFlash(durationMs = 150): void {
-    this.damageFlashDurationMs = Math.max(1, durationMs);
-    this.damageFlashRemainingMs = this.damageFlashDurationMs;
+    this.damageFlash.start(Math.max(1, durationMs));
     this.syncDamageFlashVisual();
   }
 
@@ -279,8 +275,8 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
 
   public hasTransientAnimation(): boolean {
     return (
-      this.damageFlashRemainingMs > 0.001 ||
-      this.attackAnimationRemainingMs > 0.001
+      this.damageFlash.remainingMs > 0.001 ||
+      this.attackAnimation.remainingMs > 0.001
     );
   }
 
@@ -411,9 +407,9 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
 
   private syncDamageFlashVisual(): void {
     const alpha =
-      this.damageFlashDurationMs <= 0
+      this.damageFlash.durationMs <= 0
         ? 0
-        : (this.damageFlashRemainingMs / this.damageFlashDurationMs) * 0.7;
+        : (this.damageFlash.remainingMs / this.damageFlash.durationMs) * 0.7;
     this.damageFlashGraphic.alpha = alpha;
     this.damageFlashGraphic.visible = alpha > 0.001;
   }
@@ -424,8 +420,7 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
     if (!equippedItem) {
       this.equippedItemContainer.visible = false;
       this.resetEquippedItemContainerChildren();
-      this.equippedRenderer = null;
-      this.equippedRendererTypeId = null;
+      this.equippedRenderer = { kind: "none" };
       this.equippedContentCache = null;
       return;
     }
@@ -434,8 +429,7 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
     if (!content) {
       this.equippedItemContainer.visible = false;
       this.resetEquippedItemContainerChildren();
-      this.equippedRenderer = null;
-      this.equippedRendererTypeId = null;
+      this.equippedRenderer = { kind: "none" };
       this.equippedContentCache = null;
       return;
     }
@@ -600,8 +594,8 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
       typeId,
       weaponContent,
       renderManifest,
-      attackAnimationRemainingMs: this.attackAnimationRemainingMs,
-      attackAnimationDurationMs: this.attackAnimationDurationMs,
+      attackAnimationRemainingMs: this.attackAnimation.remainingMs,
+      attackAnimationDurationMs: this.attackAnimation.durationMs,
     });
   }
 
@@ -609,13 +603,15 @@ export abstract class BaseEntityRenderer implements EntityRenderer {
     typeId: ResourceId,
     attackStyle: EquippedRenderContext["attackStyle"],
   ): EquippedItemRenderer {
-    if (this.equippedRenderer && this.equippedRendererTypeId === typeId) {
-      return this.equippedRenderer;
+    if (
+      this.equippedRenderer.kind === "ready" &&
+      this.equippedRenderer.typeId === typeId
+    ) {
+      return this.equippedRenderer.renderer;
     }
     this.resetEquippedItemContainerChildren();
     const renderer = resolveEquippedItemRenderer({ typeId, attackStyle });
-    this.equippedRenderer = renderer;
-    this.equippedRendererTypeId = typeId;
+    this.equippedRenderer = { kind: "ready", typeId, renderer };
     return renderer;
   }
 

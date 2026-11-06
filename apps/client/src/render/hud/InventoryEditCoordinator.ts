@@ -1,3 +1,4 @@
+import { getHeldSlot } from "@client/render/hud/HudInteractionState.ts";
 import type { PointerInput } from "@client/client/clientTypes.ts";
 import type { HotbarSlotItem } from "@client/render/hud/HotbarView.ts";
 import { sanitizeHotbarEditState } from "@client/render/hud/hotbarEditModel.ts";
@@ -5,21 +6,15 @@ import type { HudInteractionState } from "@client/render/hud/HudInteractionState
 import type { InventorySlotRef } from "@client/render/hud/InventoryView.ts";
 
 export class InventoryEditCoordinator {
-  private draggedInventorySlotRef: InventorySlotRef | null = null;
-  private pointerDown: {
-    ref: InventorySlotRef;
-    screenX: number;
-    screenY: number;
-  } | null = null;
   private static readonly DRAG_THRESHOLD_PX = 8;
 
   public open(state: HudInteractionState): void {
-    state.inventoryOpen = true;
+    state.inventoryPanel = "open";
     this.clearDragState(state);
   }
 
   public close(state: HudInteractionState): void {
-    state.inventoryOpen = false;
+    state.inventoryPanel = "closed";
     this.clearDragState(state);
   }
 
@@ -32,17 +27,15 @@ export class InventoryEditCoordinator {
     hotbarItems: HotbarSlotItem[],
   ): void {
     const { hoveredSlotRef, heldSlotRef } = sanitizeHotbarEditState({
-      inventoryOpen: state.inventoryOpen,
+      inventoryOpen: state.inventoryPanel === "open",
       hoveredSlotRef: state.hoveredInventorySlotRef,
-      heldSlotRef: state.heldInventorySlotRef,
+      heldSlotRef: getHeldSlot(state.inventoryInteraction),
       hotbarItems,
     });
 
     state.hoveredInventorySlotRef = hoveredSlotRef;
-    state.heldInventorySlotRef = heldSlotRef;
-    if (!state.inventoryOpen || heldSlotRef === null) {
-      this.draggedInventorySlotRef = null;
-    }
+    if (!(state.inventoryPanel === "open") || heldSlotRef === null)
+      state.inventoryInteraction = { kind: "idle" };
   }
 
   public handlePointerInput(options: {
@@ -74,50 +67,52 @@ export class InventoryEditCoordinator {
     }
 
     if (pointer.kind === "move") {
-      if (
-        this.pointerDown &&
-        this.draggedInventorySlotRef === null &&
-        state.heldInventorySlotRef
-      ) {
-        const dx = pointer.screenX - this.pointerDown.screenX;
-        const dy = pointer.screenY - this.pointerDown.screenY;
+      const interaction = state.inventoryInteraction;
+      if (interaction.kind === "pressed") {
+        const dx = pointer.screenX - interaction.screenX;
+        const dy = pointer.screenY - interaction.screenY;
         if (Math.hypot(dx, dy) >= InventoryEditCoordinator.DRAG_THRESHOLD_PX) {
-          this.draggedInventorySlotRef = this.pointerDown.ref;
+          state.inventoryInteraction = {
+            kind: "dragging",
+            ref: interaction.ref,
+          };
         }
       }
       return true;
     }
 
     if (pointer.kind === "up") {
+      const interaction = state.inventoryInteraction;
       if (
-        this.draggedInventorySlotRef !== null &&
+        interaction.kind === "dragging" &&
         hoveredSlotRef !== null &&
-        (hoveredSlotRef.source !== this.draggedInventorySlotRef.source ||
-          hoveredSlotRef.index !== this.draggedInventorySlotRef.index)
+        (hoveredSlotRef.source !== interaction.ref.source ||
+          hoveredSlotRef.index !== interaction.ref.index)
       ) {
-        queueInventoryMove(this.draggedInventorySlotRef, hoveredSlotRef);
+        queueInventoryMove(interaction.ref, hoveredSlotRef);
         this.clearDragState(state);
         markDirty();
+      } else if (interaction.kind !== "idle") {
+        state.inventoryInteraction = { kind: "held", ref: interaction.ref };
       }
-      this.pointerDown = null;
-      this.draggedInventorySlotRef = null;
       return true;
     }
 
     if (hoveredSlotRef === null) {
       this.clearDragState(state);
-      this.pointerDown = null;
       markDirty();
       return true;
     }
 
     const item = hotbarItems[hoveredSlotRef.index];
-    if (state.heldInventorySlotRef !== null) {
+    const held = getHeldSlot(state.inventoryInteraction);
+    if (held !== null) {
       if (
-        state.heldInventorySlotRef.source === hoveredSlotRef.source &&
-        state.heldInventorySlotRef.index === hoveredSlotRef.index
+        held.source === hoveredSlotRef.source &&
+        held.index === hoveredSlotRef.index
       ) {
-        this.pointerDown = {
+        state.inventoryInteraction = {
+          kind: "pressed",
           ref: hoveredSlotRef,
           screenX: pointer.screenX,
           screenY: pointer.screenY,
@@ -125,9 +120,8 @@ export class InventoryEditCoordinator {
         return true;
       }
 
-      queueInventoryMove(state.heldInventorySlotRef, hoveredSlotRef);
+      queueInventoryMove(held, hoveredSlotRef);
       this.clearDragState(state);
-      this.pointerDown = null;
       markDirty();
       return true;
     }
@@ -136,8 +130,8 @@ export class InventoryEditCoordinator {
       return true;
     }
 
-    state.heldInventorySlotRef = hoveredSlotRef;
-    this.pointerDown = {
+    state.inventoryInteraction = {
+      kind: "pressed",
       ref: hoveredSlotRef,
       screenX: pointer.screenX,
       screenY: pointer.screenY,
@@ -147,8 +141,6 @@ export class InventoryEditCoordinator {
   }
 
   private clearDragState(state: HudInteractionState): void {
-    state.heldInventorySlotRef = null;
-    this.draggedInventorySlotRef = null;
-    this.pointerDown = null;
+    state.inventoryInteraction = { kind: "idle" };
   }
 }

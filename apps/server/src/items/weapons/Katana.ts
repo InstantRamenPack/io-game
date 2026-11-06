@@ -4,11 +4,7 @@ import {
 } from "@shared/geometry/collision.ts";
 import { expandHitboxBounds } from "@shared/geometry/hitbox.ts";
 import type { SwingComboWeaponContent } from "@shared/content/schema.ts";
-import {
-  KATANA_COMBO_LENGTH,
-  KATANA_STAB_STEP_INDEX,
-  shouldResetKatanaCombo,
-} from "@shared/gameplay/katanaCombo.ts";
+import { shouldResetKatanaCombo } from "@shared/gameplay/katanaCombo.ts";
 import type { Entity } from "@server/entities/Entity.ts";
 import { DamageEffect } from "@server/effects/builtin/DamageEffect.ts";
 import { KnockbackEffect } from "@server/effects/builtin/KnockbackEffect.ts";
@@ -25,8 +21,13 @@ type KatanaAttackMode = "sweep" | "stab";
 export class Katana extends MeleeWeapon {
   public static override readonly resourceName = "katana";
 
-  private comboStep = 0;
-  private lastAttackTick: number | null = null;
+  private combo:
+    | { kind: "ready" }
+    | {
+        kind: "chaining";
+        next: "first_sweep" | "second_sweep" | "stab";
+        lastAttackTick: number;
+      } = { kind: "ready" };
   private readonly authoredCooldownTicks: number;
   private readonly comboContent: SwingComboWeaponContent;
   private readonly sweepArcDegrees: number;
@@ -59,17 +60,27 @@ export class Katana extends MeleeWeapon {
       shouldResetKatanaCombo(
         this.comboContent,
         this.authoredCooldownTicks,
-        this.lastAttackTick,
+        this.combo.kind === "chaining" ? this.combo.lastAttackTick : null,
         world.tick,
       )
     ) {
-      this.comboStep = 0;
+      this.combo = { kind: "ready" };
     }
 
     const didSwing = super.hit(world, owner, theta);
     if (didSwing) {
-      this.lastAttackTick = world.tick;
-      this.comboStep = (this.comboStep + 1) % KATANA_COMBO_LENGTH;
+      const previous =
+        this.combo.kind === "chaining" ? this.combo.next : "first_sweep";
+      this.combo = {
+        kind: "chaining",
+        lastAttackTick: world.tick,
+        next:
+          previous === "first_sweep"
+            ? "second_sweep"
+            : previous === "second_sweep"
+              ? "stab"
+              : "first_sweep",
+      };
     }
     return didSwing;
   }
@@ -180,7 +191,9 @@ export class Katana extends MeleeWeapon {
   }
 
   private getAttackMode(): KatanaAttackMode {
-    return this.comboStep === KATANA_STAB_STEP_INDEX ? "stab" : "sweep";
+    return this.combo.kind === "chaining" && this.combo.next === "stab"
+      ? "stab"
+      : "sweep";
   }
 
   private isTargetInSweepShape(

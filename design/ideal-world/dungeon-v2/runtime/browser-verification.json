@@ -1,0 +1,59 @@
+{
+  "result": "passed",
+  "rooms": 9,
+  "errors": [],
+  "ignoredConsoleErrors": [
+    {
+      "message": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5179/favicon.ico"
+    }
+  ],
+  "performance": {
+    "measurement": "CPU submission in headless Chromium with SwiftShader; GPU time not isolated",
+    "scenarios": [
+      {
+        "role": "dungeon_boss",
+        "restricted": false,
+        "samples": 75,
+        "meanCpuMs": 3.5666666412353516,
+        "p95CpuMs": 4.5
+      },
+      {
+        "role": "dungeon_boss",
+        "restricted": true,
+        "samples": 75,
+        "meanCpuMs": 3.585333251953125,
+        "p95CpuMs": 4.100000381469727
+      },
+      {
+        "role": "dungeon_enemy_swarm",
+        "restricted": false,
+        "samples": 75,
+        "meanCpuMs": 3.4986666870117187,
+        "p95CpuMs": 4.100000381469727
+      },
+      {
+        "role": "dungeon_enemy_swarm",
+        "restricted": true,
+        "samples": 75,
+        "meanCpuMs": 3.6679999033610025,
+        "p95CpuMs": 4.200000762939453
+      },
+      {
+        "role": "dungeon_trap",
+        "restricted": false,
+        "samples": 75,
+        "meanCpuMs": 3.5173333231608073,
+        "p95CpuMs": 4.200000762939453
+      },
+      {
+        "role": "dungeon_trap",
+        "restricted": true,
+        "samples": 75,
+        "meanCpuMs": 3.6146666208902993,
+        "p95CpuMs": 4.30000114440918
+      }
+    ],
+    "staticFloorWasNotRebuilt": true
+  }
+}

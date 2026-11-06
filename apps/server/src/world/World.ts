@@ -76,7 +76,7 @@ export class World {
   public extractionSystem: ExtractionSystem | null = null;
   public infrastructureSystem: InfrastructureSystem | null = null;
   public proceduralLayout: ProceduralWorldLayout | null = null;
-  public waveSevenExtractionThanosSpawned = false;
+  public waveSevenExtractionBossState: "pending" | "spawned" = "pending";
   public enemyCount = 0;
   public readonly navPathService: NavGridPathService;
   public readonly goalFieldCache = new GoalFieldCache();

@@ -137,26 +137,7 @@ if ((import.meta as { env?: { DEV?: boolean } }).env?.DEV) {
   window.gameClient = gameClient;
 }
 
-let repairHoldActive = false;
-
-function cancelRepairHold(): void {
-  repairHoldActive = false;
-  hudController.setRepairHoldStartMs(null);
-}
-
-gameClient.onWorldUpdated(() => {
-  if (
-    repairHoldActive &&
-    getNearDamagedTower(
-      selectors.getPlayerEntity(),
-      selectors.getTrackedBuildings(),
-    ) === null
-  ) {
-    cancelRepairHold();
-  }
-});
-
-new GameInputRouter({
+const inputRouter = new GameInputRouter({
   getContext: () => ({
     sessionMode: sessionUiController.getState().mode,
     chatOpen: chatController.isOpen(),
@@ -246,15 +227,13 @@ new GameInputRouter({
         hudController.openChest(command.chestEntityId);
         return;
       case "startRepairHold":
-        repairHoldActive = true;
         hudController.setRepairHoldStartMs(performance.now());
         return;
       case "cancelRepairHold":
-        cancelRepairHold();
+        hudController.setRepairHoldStartMs(null);
         return;
       case "repairTower":
         gameClient.queueRepairTower(command.towerId);
-        repairHoldActive = false;
         hudController.setRepairHoldStartMs(null);
         return;
       case "useConsumable":
@@ -269,7 +248,10 @@ new GameInputRouter({
         return;
     }
   },
-}).bind(window);
+});
+inputRouter.bind(window);
+gameClient.onWorldUpdated(() => inputRouter.syncContext());
+gameClient.networkClient.onClose(() => inputRouter.reset());
 
 hydratePlayerNameInput(elements.playerNameInput);
 deathController.sync();

@@ -7,12 +7,14 @@ type RouterOptions = {
   dispatch: (command: InputCommand) => void;
 };
 
+type HoldState<T> =
+  | { kind: "idle" }
+  | { kind: "holding"; timer: ReturnType<typeof setTimeout>; target: T }
+  | { kind: "fired" };
+
 export class GameInputRouter {
-  private eItemHoldTimer: ReturnType<typeof setTimeout> | null = null;
-  private eItemHoldFired = false;
-  private rRepairHoldTimer: ReturnType<typeof setTimeout> | null = null;
-  private rRepairHoldFired = false;
-  private rRepairHoldTowerId: number | null = null;
+  private itemHold: HoldState<string> = { kind: "idle" };
+  private repairHold: HoldState<number> = { kind: "idle" };
 
   constructor(private readonly options: RouterOptions) {}
 
@@ -21,30 +23,50 @@ export class GameInputRouter {
     target.addEventListener("keyup", (event) => this.onKeyUp(event));
   }
 
+  public cancelRepairHold(): void {
+    if (this.repairHold.kind === "holding") clearTimeout(this.repairHold.timer);
+    this.repairHold = { kind: "idle" };
+    this.options.dispatch({ type: "cancelRepairHold" });
+  }
+
+  public reset(): void {
+    if (this.itemHold.kind === "holding") clearTimeout(this.itemHold.timer);
+    this.itemHold = { kind: "idle" };
+    this.options.dispatch({ type: "cancelUseItemHold" });
+    this.cancelRepairHold();
+  }
+
+  public syncContext(): void {
+    const context = this.options.getContext();
+    if (context.sessionMode !== "playing") {
+      if (this.itemHold.kind !== "idle" || this.repairHold.kind !== "idle")
+        this.reset();
+      return;
+    }
+    if (
+      this.repairHold.kind === "holding" &&
+      context.nearDamagedTower !== this.repairHold.target
+    )
+      this.cancelRepairHold();
+  }
+
   private onKeyUp(event: KeyboardEvent): void {
     const key = event.key.toLowerCase();
 
     if (key === "e") {
-      if (this.eItemHoldTimer !== null) {
-        clearTimeout(this.eItemHoldTimer);
-        this.eItemHoldTimer = null;
-        if (!this.eItemHoldFired) {
-          this.options.dispatch({ type: "cancelUseItemHold" });
-        }
+      if (this.itemHold.kind === "holding") {
+        clearTimeout(this.itemHold.timer);
+        this.options.dispatch({ type: "cancelUseItemHold" });
       }
-      this.eItemHoldFired = false;
+      this.itemHold = { kind: "idle" };
     }
 
     if (key === "r") {
-      if (this.rRepairHoldTimer !== null) {
-        clearTimeout(this.rRepairHoldTimer);
-        this.rRepairHoldTimer = null;
-      }
-      if (!this.rRepairHoldFired) {
+      if (this.repairHold.kind === "holding")
+        clearTimeout(this.repairHold.timer);
+      if (this.repairHold.kind !== "fired")
         this.options.dispatch({ type: "cancelRepairHold" });
-      }
-      this.rRepairHoldFired = false;
-      this.rRepairHoldTowerId = null;
+      this.repairHold = { kind: "idle" };
     }
   }
 
@@ -124,14 +146,17 @@ export class GameInputRouter {
         return;
       }
       if (context.selectedUsableTypeId !== null) {
-        this.eItemHoldFired = false;
         const typeId = context.selectedUsableTypeId;
         this.options.dispatch({ type: "startUseItemHold" });
-        this.eItemHoldTimer = setTimeout(() => {
-          this.eItemHoldTimer = null;
-          this.eItemHoldFired = true;
-          this.options.dispatch({ type: "useConsumable", typeId });
-        }, INTERACT_HOLD_DURATION_MS);
+        if (this.itemHold.kind === "holding") clearTimeout(this.itemHold.timer);
+        this.itemHold = {
+          kind: "holding",
+          target: typeId,
+          timer: setTimeout(() => {
+            this.itemHold = { kind: "fired" };
+            this.options.dispatch({ type: "useConsumable", typeId });
+          }, INTERACT_HOLD_DURATION_MS),
+        };
         return;
       }
       this.options.dispatch({ type: "pickupNearestItem" });
@@ -141,23 +166,18 @@ export class GameInputRouter {
     if (key === "r") {
       event.preventDefault();
       if (context.nearDamagedTower !== null) {
-        if (this.rRepairHoldTimer !== null) {
-          clearTimeout(this.rRepairHoldTimer);
-        }
-        this.rRepairHoldFired = false;
-        this.rRepairHoldTowerId = context.nearDamagedTower;
+        if (this.repairHold.kind === "holding")
+          clearTimeout(this.repairHold.timer);
+        const towerId = context.nearDamagedTower;
         this.options.dispatch({ type: "startRepairHold" });
-        this.rRepairHoldTimer = setTimeout(() => {
-          this.rRepairHoldTimer = null;
-          this.rRepairHoldFired = true;
-          if (this.rRepairHoldTowerId !== null) {
-            this.options.dispatch({
-              type: "repairTower",
-              towerId: this.rRepairHoldTowerId,
-            });
-          }
-          this.rRepairHoldTowerId = null;
-        }, INTERACT_HOLD_DURATION_MS);
+        this.repairHold = {
+          kind: "holding",
+          target: towerId,
+          timer: setTimeout(() => {
+            this.repairHold = { kind: "fired" };
+            this.options.dispatch({ type: "repairTower", towerId });
+          }, INTERACT_HOLD_DURATION_MS),
+        };
         return;
       }
       this.options.dispatch({ type: "reloadSelectedWeapon" });

@@ -1,68 +1,80 @@
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
-import type * as PIXI from "pixi.js";
-
-const WOOD_DARK = 0x5d3c1c;
-const WOOD_OUTLINE = 0x3a2414;
-const METAL = 0xb9bcc6;
+import { CRYPT } from "@client/render/dungeon/DungeonArt.ts";
+import type { Graphics } from "pixi.js";
 
 export class WeaponRackRenderer extends BaseEntityRenderer {
-  protected getFillColor(_entity: ClientEntity): number {
-    return 0x6e451f;
+  protected getFillColor(): number {
+    return 0x765d45;
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: Graphics,
     entity: ClientEntity,
-    _fillColor: number,
+    fill: number,
     alpha: number,
     lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const rect = entity.hitboxes[0];
-    if (!rect) {
-      return;
+    g.clear();
+    const r = entity.hitboxes[0];
+    if (!r) return;
+    const x = r.offsetX - r.width / 2,
+      y = r.offsetY - r.height / 2;
+    const w = r.width,
+      h = r.height;
+    // Horizontal weapons laid on a worktop, never a frontal standing rack.
+    g.roundRect(x, y, w, h, 3)
+      .fill({ color: fill, alpha })
+      .stroke({ width: 2, color: CRYPT.outline, alpha: lineAlpha });
+    for (const row of [0.33, 0.66]) {
+      g.moveTo(x + 2, y + h * row)
+        .lineTo(x + w - 2, y + h * row)
+        .stroke({ width: 1, color: 0x493c31, alpha: alpha * 0.7 });
     }
-
-    const x = rect.offsetX - rect.width / 2;
-    const y = rect.offsetY - rect.height / 2;
-    const w = rect.width;
-    const h = rect.height;
-    graphics
-      .rect(x + 2, y + h * 0.62, w - 4, h * 0.3)
-      .fill({ color: 0x7a5230, alpha })
-      .stroke({ width: 2, color: WOOD_OUTLINE, alpha: lineAlpha });
-    graphics
-      .rect(x + 2, y + h * 0.2, w - 4, 5)
-      .fill({ color: WOOD_DARK, alpha })
-      .stroke({ width: 1.5, color: WOOD_OUTLINE, alpha: lineAlpha });
-    for (const sign of [0, 1]) {
-      graphics
-        .rect(x + 3 + sign * (w - 8), y + h * 0.2, 5, h * 0.6)
-        .fill({ color: WOOD_DARK, alpha });
-    }
-    const slots = [0.22, 0.42, 0.62, 0.82];
-    slots.forEach((slot, index) => {
-      const sx = x + w * slot;
-      const topY = y + 1;
-      const bottomY = y + h * 0.66;
-      if (index % 2 === 0) {
-        graphics
-          .moveTo(sx, topY)
-          .lineTo(sx, bottomY)
-          .stroke({ width: 3, color: METAL, alpha });
-        graphics
-          .poly([sx - 4, topY + 4, sx, topY - 2, sx + 4, topY + 4])
-          .fill({ color: METAL, alpha });
-      } else {
-        graphics
-          .moveTo(sx, topY + 2)
-          .lineTo(sx, bottomY)
-          .stroke({ width: 3, color: 0x8a5a2b, alpha });
-        graphics
-          .poly([sx - 5, topY + 6, sx, topY, sx + 5, topY + 6])
-          .fill({ color: METAL, alpha });
+    for (const sx of [x + 2, x + w - 7]) {
+      for (const sy of [y + 2, y + h - 7]) {
+        g.rect(sx, sy, 5, 5).fill({ color: CRYPT.wall, alpha });
+        g.circle(sx + 2.5, sy + 2.5, 1).fill({ color: CRYPT.edge, alpha });
       }
+    }
+    g.rect(x + w * 0.14, y + h * 0.22, w * 0.49, 3).fill({
+      color: 0xaeb8bc,
+      alpha,
     });
+    g.rect(x + w * 0.12, y + h * 0.2, w * 0.13, 5).fill({
+      color: CRYPT.outline,
+      alpha,
+    });
+    g.rect(x + w * 0.32, y + h * 0.29, 5, 4).fill({ color: CRYPT.wall, alpha });
+    g.poly([
+      x + w * 0.24,
+      y + h * 0.65 - 2,
+      x + w * 0.65,
+      y + h * 0.65 - 2,
+      x + w * 0.72,
+      y + h * 0.65,
+      x + w * 0.65,
+      y + h * 0.65 + 2,
+      x + w * 0.24,
+      y + h * 0.65 + 2,
+    ]).fill({ color: 0xb4bec0, alpha });
+    g.rect(x + w * 0.22, y + h * 0.65 - 5, 3, 10).fill({
+      color: CRYPT.bronze,
+      alpha,
+    });
+    g.rect(x + w * 0.12, y + h * 0.65 - 1.5, w * 0.1, 3).fill({
+      color: CRYPT.outline,
+      alpha,
+    });
+    g.rect(x + w * 0.77, y + h * 0.22, w * 0.13, h * 0.56).fill({
+      color: CRYPT.recess,
+      alpha,
+    });
+    for (let i = 0; i < 3; i++) {
+      g.rect(x + w * 0.79 + i * 3, y + h * 0.3, 1.5, h * 0.35).fill({
+        color: CRYPT.bronze,
+        alpha,
+      });
+    }
   }
 }

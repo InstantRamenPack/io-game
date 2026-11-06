@@ -4,8 +4,8 @@
   "collisionMode": "static",
   "runtime": {
     "renderer": {
-      "symbol": "WallRenderer",
-      "importPath": "apps/client/src/render/entity/building/WallRenderer.ts"
+      "symbol": "DungeonRenderer",
+      "importPath": "apps/client/src/render/entity/structure/DungeonRenderer.ts"
     }
   },
   "hitboxProfiles": {

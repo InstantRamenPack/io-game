@@ -4,10 +4,14 @@
  */
 export class TickClock {
   private readonly intervalMs: number;
-  private timer: ReturnType<typeof setTimeout> | undefined;
-  private running = false;
-  private nextTickAtMs = 0;
-  private overloadCounter = 0;
+  private state:
+    | { kind: "stopped" }
+    | {
+        kind: "running";
+        timer: ReturnType<typeof setTimeout>;
+        nextTickAtMs: number;
+        overloadCounter: number;
+      } = { kind: "stopped" };
 
   /**
    * Creates a timer that targets the configured tick rate.
@@ -22,53 +26,51 @@ export class TickClock {
    * @param cb Tick callback invoked on each interval.
    */
   public start(cb: () => void): void {
-    if (this.running) {
+    if (this.state.kind === "running") {
       return;
     }
 
-    this.running = true;
-    this.overloadCounter = 0;
-    this.nextTickAtMs = performance.now() + this.intervalMs;
-
     const pump = (): void => {
-      if (!this.running) {
-        return;
-      }
+      const state = this.state;
+      if (state.kind !== "running") return;
 
       let now = performance.now();
       let steps = 0;
-      while (now >= this.nextTickAtMs && steps < 3) {
+      while (now >= state.nextTickAtMs && steps < 3) {
         cb();
-        this.nextTickAtMs += this.intervalMs;
+        if (this.state !== state) return;
+        state.nextTickAtMs += this.intervalMs;
         steps += 1;
         now = performance.now();
       }
 
-      if (now >= this.nextTickAtMs) {
+      if (now >= state.nextTickAtMs) {
         const skippedTicks =
-          Math.floor((now - this.nextTickAtMs) / this.intervalMs) + 1;
-        this.nextTickAtMs += skippedTicks * this.intervalMs;
-        this.overloadCounter += 1;
-        if (this.overloadCounter % 30 === 0) {
+          Math.floor((now - state.nextTickAtMs) / this.intervalMs) + 1;
+        state.nextTickAtMs += skippedTicks * this.intervalMs;
+        state.overloadCounter += 1;
+        if (state.overloadCounter % 30 === 0) {
           console.warn("tick_clock_overloaded");
         }
       }
 
-      const delayMs = Math.max(1, Math.round(this.nextTickAtMs - now));
-      this.timer = setTimeout(pump, delayMs);
+      const delayMs = Math.max(1, Math.round(state.nextTickAtMs - now));
+      state.timer = setTimeout(pump, delayMs);
     };
 
-    this.timer = setTimeout(pump, Math.max(1, Math.round(this.intervalMs)));
+    this.state = {
+      kind: "running",
+      timer: setTimeout(pump, Math.max(1, Math.round(this.intervalMs))),
+      nextTickAtMs: performance.now() + this.intervalMs,
+      overloadCounter: 0,
+    };
   }
 
   /**
    * Stops the periodic callback loop if it is running.
    */
   public stop(): void {
-    this.running = false;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = undefined;
-    }
+    if (this.state.kind === "running") clearTimeout(this.state.timer);
+    this.state = { kind: "stopped" };
   }
 }

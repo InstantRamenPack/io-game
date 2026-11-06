@@ -21,8 +21,10 @@ export class WanderGoal<
   private readonly arrivalRadius: number;
   private anchorX = 0;
   private anchorY = 0;
-  private destination: WanderDestination | null = null;
-  private waitUntilTick = 0;
+  private state:
+    | { kind: "stopped" }
+    | { kind: "waiting"; untilTick: number }
+    | { kind: "moving"; destination: WanderDestination } = { kind: "stopped" };
 
   constructor(
     priority: number,
@@ -43,8 +45,10 @@ export class WanderGoal<
   public override start(ctx: GoalContext<TSelf>): void {
     this.anchorX = ctx.self.x;
     this.anchorY = ctx.self.y;
-    this.destination = null;
-    this.waitUntilTick = ctx.world.tick + this.computeWaitTicks(ctx, 0);
+    this.state = {
+      kind: "waiting",
+      untilTick: ctx.world.tick + this.computeWaitTicks(ctx, 0),
+    };
     ctx.self.setDesiredVelocity(0, 0);
   }
 
@@ -54,20 +58,23 @@ export class WanderGoal<
       return;
     }
 
-    if (!this.destination) {
-      if (ctx.world.tick < this.waitUntilTick) {
+    if (this.state.kind === "stopped") return;
+    if (this.state.kind === "waiting") {
+      if (ctx.world.tick < this.state.untilTick) {
         ctx.self.setDesiredVelocity(0, 0);
         return;
       }
-      this.destination = this.pickDestination(ctx);
+      this.state = { kind: "moving", destination: this.pickDestination(ctx) };
     }
 
-    const deltaX = this.destination.x - ctx.self.x;
-    const deltaY = this.destination.y - ctx.self.y;
+    const deltaX = this.state.destination.x - ctx.self.x;
+    const deltaY = this.state.destination.y - ctx.self.y;
     const distanceSquared = deltaX * deltaX + deltaY * deltaY;
     if (distanceSquared <= this.arrivalRadius * this.arrivalRadius) {
-      this.destination = null;
-      this.waitUntilTick = ctx.world.tick + this.computeWaitTicks(ctx, 1);
+      this.state = {
+        kind: "waiting",
+        untilTick: ctx.world.tick + this.computeWaitTicks(ctx, 1),
+      };
       ctx.self.setDesiredVelocity(0, 0);
       return;
     }
@@ -85,8 +92,7 @@ export class WanderGoal<
   }
 
   public override stop(ctx: GoalContext<TSelf>): void {
-    this.destination = null;
-    this.waitUntilTick = 0;
+    this.state = { kind: "stopped" };
     ctx.self.setDesiredVelocity(0, 0);
   }
 

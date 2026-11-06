@@ -1,56 +1,66 @@
-// Scaffolded by scripts/generate-content-manifest.ts. Safe to edit; the generator will not overwrite this file.
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
-import type * as PIXI from "pixi.js";
-
-const FILL_COLOR = 0x607d8b;
-const STROKE_COLOR = 0x263238;
-
-function darkenColor(hex: number, factor: number): number {
-  const r = Math.floor(((hex >> 16) & 0xff) * factor);
-  const g = Math.floor(((hex >> 8) & 0xff) * factor);
-  const b = Math.floor((hex & 0xff) * factor);
-  return (r << 16) | (g << 8) | b;
-}
-
-function lightenColor(hex: number, amount: number): number {
-  const r = Math.min(255, ((hex >> 16) & 0xff) + amount);
-  const g = Math.min(255, ((hex >> 8) & 0xff) + amount);
-  const b = Math.min(255, (hex & 0xff) + amount);
-  return (r << 16) | (g << 8) | b;
-}
+import {
+  VILLAGE,
+  drawVillagePlanks,
+} from "@client/render/village/VillageArt.ts";
+import type { Graphics } from "pixi.js";
 
 export class MarketStallRenderer extends BaseEntityRenderer {
-  protected getFillColor(_entity: ClientEntity): number {
-    return FILL_COLOR;
+  protected getFillColor(): number {
+    return VILLAGE.wood;
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: Graphics,
     entity: ClientEntity,
-    fillColor: number,
+    fill: number,
     alpha: number,
     lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const { minX, minY, width, height } = entity.hitboxBounds;
-    const floorColor = lightenColor(fillColor, 45);
-
-    graphics
-      .roundRect(minX, minY, width, height, 6)
-      .fill({ color: floorColor, alpha: alpha * 0.45 });
-
-    for (const rect of entity.hitboxes) {
-      graphics
-        .roundRect(
-          rect.offsetX - rect.width / 2,
-          rect.offsetY - rect.height / 2,
-          rect.width,
-          rect.height,
-          3,
-        )
-        .fill({ color: darkenColor(fillColor, 0.62), alpha })
-        .stroke({ width: 2, color: STROKE_COLOR, alpha: lineAlpha });
+    g.clear();
+    const b = entity.hitboxBounds,
+      x = b.minX,
+      y = b.minY,
+      w = b.width,
+      h = b.height;
+    drawVillagePlanks(g, x, y, w, h, fill, alpha);
+    g.rect(x, y, w, h).stroke({
+      width: 2,
+      color: VILLAGE.outline,
+      alpha: lineAlpha,
+    });
+    // A partly rolled canvas canopy from above; no frontal facade or legs.
+    const stripes = 8;
+    for (let i = 0; i < stripes; i++) {
+      g.rect(
+        x + 3 + (i * (w - 6)) / stripes,
+        y + 3,
+        (w - 6) / stripes,
+        h * 0.36,
+      ).fill({ color: i % 2 === 0 ? 0xb96f53 : VILLAGE.linen, alpha });
+    }
+    g.moveTo(x + 3, y + h * 0.39)
+      .lineTo(x + w - 3, y + h * 0.39)
+      .stroke({ width: 3, color: VILLAGE.timber, alpha: lineAlpha });
+    for (let tray = 0; tray < 3; tray++) {
+      const tx = x + 10 + (tray * (w - 20)) / 3;
+      const tw = (w - 26) / 3;
+      g.rect(tx, y + h * 0.49, tw, h * 0.34)
+        .fill({ color: VILLAGE.timber, alpha })
+        .stroke({ width: 1, color: VILLAGE.outline, alpha: lineAlpha });
+      for (let j = 0; j < 6; j++) {
+        g.circle(
+          tx + 7 + ((j % 3) * (tw - 14)) / 2,
+          y + h * 0.57 + Math.floor(j / 3) * h * 0.13,
+          4,
+        ).fill({ color: [0xaf5b42, 0xd8ae51, 0x64844b][tray]!, alpha });
+      }
+    }
+    for (const px of [x + 2, x + w - 8]) {
+      for (const py of [y + 2, y + h - 8]) {
+        g.rect(px, py, 6, 6).fill({ color: VILLAGE.timber, alpha });
+      }
     }
   }
 }

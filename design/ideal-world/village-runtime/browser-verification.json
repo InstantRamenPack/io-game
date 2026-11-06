@@ -1,0 +1,30 @@
+{
+  "result": "passed",
+  "errors": [],
+  "ignoredConsoleErrors": [
+    {
+      "message": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://127.0.0.1:5179/favicon.ico"
+    }
+  ],
+  "source": "Authoritative seed-1337 observer snapshot, plus one canonical XL house showroom fixture at 6500,5400; village overviews at 0.65 scale for inspection",
+  "performance": {
+    "measurement": "Renderer CPU submission in headless Chromium with SwiftShader; no isolated GPU timing",
+    "scenarios": [
+      {
+        "scene": "day-moving",
+        "samples": 80,
+        "meanCpuMs": 4.358750057220459,
+        "p95CpuMs": 5.5
+      },
+      {
+        "scene": "night-moving",
+        "samples": 80,
+        "meanCpuMs": 4.4612500190734865,
+        "p95CpuMs": 5.299999237060547
+      }
+    ],
+    "staticGroundWasNotRebuilt": true,
+    "houseFloorsWereNotRebuilt": true
+  }
+}

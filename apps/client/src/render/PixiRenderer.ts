@@ -32,6 +32,11 @@ export class PixiRenderer {
   private readonly effectSystem = new PixiEffectSystem();
   private readonly renderScheduler = new PixiRenderScheduler();
 
+  private initialization:
+    | { kind: "uninitialized" }
+    | { kind: "initializing"; ready: Promise<void> }
+    | { kind: "ready" } = { kind: "uninitialized" };
+
   private hud: PixiHud | null = null;
   private worldSize: WorldSize;
   private tickRate = 20;
@@ -136,6 +141,30 @@ export class PixiRenderer {
     hostElement: HTMLElement,
     worldSize: WorldSize,
   ): Promise<void> {
+    if (this.initialization.kind === "uninitialized") {
+      const ready = this.initialize(hostElement, worldSize).then(
+        () => {
+          this.initialization = { kind: "ready" };
+        },
+        (error: unknown) => {
+          this.initialization = { kind: "uninitialized" };
+          throw error;
+        },
+      );
+      this.initialization = { kind: "initializing", ready };
+    }
+    if (this.initialization.kind === "initializing")
+      await this.initialization.ready;
+    hostElement.replaceChildren(
+      this.appHost.getApp().canvas as HTMLCanvasElement,
+    );
+    this.setWorldSize(worldSize);
+  }
+
+  private async initialize(
+    hostElement: HTMLElement,
+    worldSize: WorldSize,
+  ): Promise<void> {
     this.worldSize = { ...worldSize };
     this.worldView.setWorldSize(this.worldSize);
 
@@ -237,6 +266,10 @@ export class PixiRenderer {
       });
     }
     this.renderScheduler.markDirty();
+  }
+
+  public getDungeonRoomRoleAt(x: number, y: number): string | undefined {
+    return this.worldView.getDungeonRoomRoleAt(x, y);
   }
 
   public setCameraToPlayer(x: number, y: number): void {

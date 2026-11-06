@@ -6,7 +6,16 @@ import { megaknightSlam } from "@server/effects/area/areaEffects.ts";
 import type { GoalContext } from "@server/goals/GoalContext.ts";
 import { goalTargetResolver } from "@server/goals/services/GoalTargetResolver.ts";
 
-type JumpPhase = "windup" | "airborne" | "land";
+type JumpState =
+  | { kind: "idle" }
+  | { kind: "cooldown"; untilTick: number }
+  | {
+      kind: "windup" | "airborne" | "land";
+      tick: number;
+      targetX: number;
+      targetY: number;
+    };
+type ActiveJump = Extract<JumpState, { tick: number }>;
 
 const WINDUP_TICKS = 8;
 const AIRBORNE_TICKS = 3;
@@ -19,11 +28,7 @@ const ANIMATION_PROFILE_NAME = "jump_attack_animation";
  * Body hitboxes compress while airborne and burst larger on impact.
  */
 export class JumpAttackGoal<TSelf extends Enemy = Enemy> extends Goal<TSelf> {
-  private phase: JumpPhase | null = null;
-  private phaseTick = 0;
-  private jumpTargetX = 0;
-  private jumpTargetY = 0;
-  private cooldownEndTick = 0;
+  private state: JumpState = { kind: "idle" };
 
   private readonly baseProfileName: string;
   private readonly baseSize: number;
@@ -55,78 +60,85 @@ export class JumpAttackGoal<TSelf extends Enemy = Enemy> extends Goal<TSelf> {
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
-    if (this.phase !== null) {
-      return false;
-    }
-    if (ctx.world.tick < this.cooldownEndTick) {
-      return false;
-    }
+    if (
+      this.state.kind === "cooldown" &&
+      ctx.world.tick >= this.state.untilTick
+    )
+      this.state = { kind: "idle" };
+    if (this.state.kind !== "idle") return false;
     return this.resolveTargetInRange(ctx) !== null;
   }
 
   public override start(ctx: GoalContext<TSelf>): void {
-    this.phase = "windup";
-    this.phaseTick = 0;
     ctx.self.setDesiredVelocity(0, 0);
     ctx.self.setHitboxProfile(this.baseProfileName);
     const target = this.resolveTargetInRange(ctx);
-    this.jumpTargetX = target?.x ?? ctx.self.x;
-    this.jumpTargetY = target?.y ?? ctx.self.y;
+    this.state = {
+      kind: "windup",
+      tick: 0,
+      targetX: target?.x ?? ctx.self.x,
+      targetY: target?.y ?? ctx.self.y,
+    };
   }
 
   public override tick(ctx: GoalContext<TSelf>): void {
-    switch (this.phase) {
+    const state = this.state;
+    switch (state.kind) {
       case "windup":
-        this.tickWindup(ctx);
+        this.tickWindup(ctx, state);
         break;
       case "airborne":
-        this.tickAirborne(ctx);
+        this.tickAirborne(ctx, state);
         break;
       case "land":
-        this.tickLand(ctx);
+        this.tickLand(ctx, state);
         break;
+      default:
+        return;
     }
-    this.phaseTick++;
+    if (this.state === state) state.tick++;
   }
 
   public override shouldContinue(_ctx: GoalContext<TSelf>): boolean {
-    return this.phase !== null;
+    return (
+      this.state.kind === "windup" ||
+      this.state.kind === "airborne" ||
+      this.state.kind === "land"
+    );
   }
 
   public override stop(ctx: GoalContext<TSelf>): void {
-    this.phase = null;
-    this.phaseTick = 0;
+    if (this.state.kind !== "cooldown") this.state = { kind: "idle" };
     ctx.self.setHitboxProfile(this.baseProfileName);
     ctx.self.setDesiredVelocity(0, 0);
   }
 
-  private tickWindup(ctx: GoalContext<TSelf>): void {
-    const t = Math.min(1, this.phaseTick / Math.max(1, WINDUP_TICKS - 1));
+  private tickWindup(ctx: GoalContext<TSelf>, state: ActiveJump): void {
+    const t = Math.min(1, state.tick / Math.max(1, WINDUP_TICKS - 1));
     const size = Math.round(this.lerp(this.baseSize, this.minSize, t));
     this.setAnimatedSquareHitbox(ctx, size);
 
-    if (this.phaseTick >= WINDUP_TICKS - 1) {
-      this.phase = "airborne";
-      this.phaseTick = -1;
+    if (state.tick >= WINDUP_TICKS - 1) {
+      this.state = { ...state, kind: "airborne", tick: 0 };
     }
   }
 
-  private tickAirborne(ctx: GoalContext<TSelf>): void {
+  private tickAirborne(ctx: GoalContext<TSelf>, state: ActiveJump): void {
     this.setAnimatedSquareHitbox(ctx, this.minSize);
 
-    const remaining = AIRBORNE_TICKS - this.phaseTick;
-    const dx = this.jumpTargetX - ctx.self.x;
-    const dy = this.jumpTargetY - ctx.self.y;
+    const remaining = AIRBORNE_TICKS - state.tick;
+    const dx = state.targetX - ctx.self.x;
+    const dy = state.targetY - ctx.self.y;
     const launchVx = dx / Math.max(1, AIRBORNE_TICKS);
     const launchVy = dy / Math.max(1, AIRBORNE_TICKS);
 
-    if (this.phaseTick === 0) {
+    if (state.tick === 0) {
       ctx.self.applyImpulse(launchVx, launchVy);
     }
 
     if (remaining <= 1 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)) {
-      ctx.self.x = this.jumpTargetX;
-      ctx.self.y = this.jumpTargetY;
+      ctx.self.x = state.targetX;
+      ctx.self.y = state.targetY;
       ctx.self.resetMovement();
     } else {
       const { momentumVx, momentumVy } = ctx.self.getDebugVelocityComponents();
@@ -137,34 +149,30 @@ export class JumpAttackGoal<TSelf extends Enemy = Enemy> extends Goal<TSelf> {
       );
     }
 
-    if (this.phaseTick >= AIRBORNE_TICKS - 1) {
-      this.phase = "land";
-      this.phaseTick = -1;
+    if (state.tick >= AIRBORNE_TICKS - 1) {
+      this.state = { ...state, kind: "land", tick: 0 };
     }
   }
 
-  private tickLand(ctx: GoalContext<TSelf>): void {
-    if (this.phaseTick === 0) {
+  private tickLand(ctx: GoalContext<TSelf>, state: ActiveJump): void {
+    if (state.tick === 0) {
       ctx.self.resetMovement();
       this.applyAoeDamage(ctx);
     }
 
     const half = LAND_TICKS / 2;
     const size =
-      this.phaseTick < half
-        ? this.lerp(this.minSize, this.landSize, this.phaseTick / half)
-        : this.lerp(
-            this.landSize,
-            this.baseSize,
-            (this.phaseTick - half) / half,
-          );
+      state.tick < half
+        ? this.lerp(this.minSize, this.landSize, state.tick / half)
+        : this.lerp(this.landSize, this.baseSize, (state.tick - half) / half);
     this.setAnimatedSquareHitbox(ctx, Math.round(size));
 
-    if (this.phaseTick >= LAND_TICKS - 1) {
+    if (state.tick >= LAND_TICKS - 1) {
       ctx.self.setHitboxProfile(this.baseProfileName);
-      this.cooldownEndTick = ctx.world.tick + COOLDOWN_TICKS;
-      this.phase = null;
-      this.phaseTick = -1;
+      this.state = {
+        kind: "cooldown",
+        untilTick: ctx.world.tick + COOLDOWN_TICKS,
+      };
     }
   }
 

@@ -166,34 +166,16 @@
     "treasure": {
       "decor": [
         {
-          "typeId": "structure:golden_statue",
+          "typeId": "structure:sarcophagus",
           "offsetX": -230,
           "offsetY": -40,
           "margin": 56
         },
         {
-          "typeId": "structure:golden_statue",
+          "typeId": "structure:sarcophagus",
           "offsetX": 230,
           "offsetY": -40,
           "margin": 56
-        },
-        {
-          "typeId": "structure:gold_pile",
-          "offsetX": -150,
-          "offsetY": 140,
-          "margin": 48
-        },
-        {
-          "typeId": "structure:gold_pile",
-          "offsetX": 0,
-          "offsetY": 160,
-          "margin": 48
-        },
-        {
-          "typeId": "structure:gold_pile",
-          "offsetX": 150,
-          "offsetY": 140,
-          "margin": 48
         }
       ],
       "crates": [

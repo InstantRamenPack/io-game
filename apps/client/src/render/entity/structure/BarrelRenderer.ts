@@ -1,53 +1,40 @@
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
-import type * as PIXI from "pixi.js";
-
-const FILL_COLOR = 0x8a5a2b;
-const WOOD_DARK = 0x5d3c1c;
-const WOOD_OUTLINE = 0x3a2414;
-const METAL_DARK = 0x5c5f68;
-const GOLD_LIGHT = 0xfff2a8;
+import type { Graphics } from "pixi.js";
 
 export class BarrelRenderer extends BaseEntityRenderer {
-  protected getFillColor(_entity: ClientEntity): number {
-    return FILL_COLOR;
+  protected getFillColor(): number {
+    return 0x8a6846;
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: Graphics,
     entity: ClientEntity,
-    fillColor: number,
+    fill: number,
     alpha: number,
     lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const rect = entity.hitboxes[0];
-    if (!rect) {
-      return;
+    g.clear();
+    const r = entity.hitboxes[0];
+    if (!r) return;
+    const cx = r.offsetX,
+      cy = r.offsetY;
+    const radius = Math.min(r.width, r.height) / 2;
+    g.circle(cx, cy, radius)
+      .fill({ color: 0x42494d, alpha })
+      .stroke({ width: 2, color: 0x292a28, alpha: lineAlpha });
+    g.circle(cx, cy, radius - 4)
+      .fill({ color: fill, alpha })
+      .stroke({ width: 1, color: 0xa08b6a, alpha: lineAlpha });
+    for (const offset of [-0.4, 0, 0.4]) {
+      const dx = radius * offset;
+      const half = Math.sqrt(Math.max(0, (radius - 5) ** 2 - dx ** 2));
+      g.moveTo(cx + dx, cy - half)
+        .lineTo(cx + dx, cy + half)
+        .stroke({ width: 1, color: 0x5a4431, alpha });
     }
-
-    const x = rect.offsetX - rect.width / 2;
-    const y = rect.offsetY - rect.height / 2;
-    graphics
-      .roundRect(x + 3, y + 1, rect.width - 6, rect.height - 2, 10)
-      .fill({ color: fillColor, alpha })
-      .stroke({ width: 2, color: WOOD_OUTLINE, alpha: lineAlpha });
-    for (const staveX of [
-      x + rect.width * 0.36,
-      x + rect.width * 0.5,
-      x + rect.width * 0.64,
-    ]) {
-      graphics
-        .rect(staveX - 1, y + 4, 2, rect.height - 8)
-        .fill({ color: WOOD_DARK, alpha: alpha * 0.6 });
-    }
-    for (const hoopY of [y + rect.height * 0.26, y + rect.height * 0.72]) {
-      graphics
-        .rect(x + 4, hoopY, rect.width - 8, 4)
-        .fill({ color: METAL_DARK, alpha });
-    }
-    graphics
-      .ellipse(rect.offsetX, y + 6, rect.width * 0.34, 4)
-      .fill({ color: GOLD_LIGHT, alpha: alpha * 0.2 });
+    g.circle(cx + radius * 0.28, cy - radius * 0.22, radius * 0.13)
+      .fill({ color: 0x5a4431, alpha })
+      .stroke({ width: 1, color: 0xb09b78, alpha: lineAlpha });
   }
 }

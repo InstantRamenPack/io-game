@@ -2,8 +2,8 @@ import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
 import type * as PIXI from "pixi.js";
 
-const BONE = 0xe7e2cf;
-const BONE_DARK = 0xbab48f;
+const BONE = 0xc8c3ad;
+const BONE_DARK = 0x888c80;
 
 export class BonePileRenderer extends BaseEntityRenderer {
   protected getFillColor(_entity: ClientEntity): number {
@@ -41,15 +41,20 @@ export class BonePileRenderer extends BaseEntityRenderer {
       .circle(sx, sy, skullR)
       .fill({ color: BONE, alpha })
       .stroke({ width: 1.5, color: BONE_DARK, alpha: lineAlpha });
+    // Crown of the skull from overhead, with a suture instead of a face.
     graphics
-      .rect(sx - skullR * 0.6, sy + skullR * 0.5, skullR * 1.2, skullR * 0.5)
-      .fill({ color: BONE, alpha });
-    graphics
-      .circle(sx - skullR * 0.38, sy - skullR * 0.1, skullR * 0.26)
-      .fill({ color: 0x26201c, alpha });
-    graphics
-      .circle(sx + skullR * 0.38, sy - skullR * 0.1, skullR * 0.26)
-      .fill({ color: 0x26201c, alpha });
+      .moveTo(sx, sy - skullR * 0.8)
+      .lineTo(sx - 2, sy - 1)
+      .lineTo(sx + 1, sy + 2)
+      .lineTo(sx, sy + skullR * 0.7)
+      .stroke({ width: 1, color: BONE_DARK, alpha: alpha * 0.7 });
+    for (let i = 0; i < 3; i++) {
+      const by = cy - h * 0.3 + i * 7;
+      graphics
+        .moveTo(cx - w * 0.35, by)
+        .quadraticCurveTo(cx - w * 0.48, by + 7, cx - w * 0.28, by + 10)
+        .stroke({ width: 2, color: BONE, alpha: alpha * 0.85 });
+    }
   }
 
   private drawBone(

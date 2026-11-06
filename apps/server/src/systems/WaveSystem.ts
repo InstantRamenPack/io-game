@@ -14,15 +14,15 @@ type WaveSystemConfig = {
 export class WaveSystem {
   private readonly dayNightSystem: DayNightSystem;
   private readonly waveSpawner: WaveSpawner | null;
-  private lastIsNight: boolean;
+  private phase: "day" | "night";
   private nightCycleCounter = 0;
 
   constructor(config: WaveSystemConfig) {
     this.dayNightSystem = config.dayNightSystem;
     this.waveSpawner = config.waveSpawner ?? null;
-    this.lastIsNight = this.dayNightSystem.isNight();
+    this.phase = this.dayNightSystem.isNight() ? "night" : "day";
 
-    if (this.lastIsNight) {
+    if (this.phase === "night") {
       this.nightCycleCounter = 1;
       this.waveSpawner?.onNightStart(this.nightCycleCounter);
     }
@@ -57,13 +57,13 @@ export class WaveSystem {
     }
 
     const isNight = this.dayNightSystem.isNight();
-    if (!this.lastIsNight && isNight) {
+    if (this.phase === "day" && isNight) {
       this.nightCycleCounter += 1;
       this.waveSpawner.onNightStart(this.nightCycleCounter);
       trySpawnWaveSevenExtractionThanos(world, this.nightCycleCounter);
     }
 
-    this.lastIsNight = isNight;
+    this.phase = isNight ? "night" : "day";
     this.waveSpawner.update(world, isNight);
   }
 

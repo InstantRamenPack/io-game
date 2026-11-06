@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Village runtime visuals</title>
+  <style>
+    body {
+      margin: 0;
+      background: #30392e;
+      color: #ede4cf;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1450px;
+      margin: auto;
+      padding: 28px;
+    }
+    h1 {
+      margin: 0;
+    }
+    p {
+      max-width: 1000px;
+      color: #d4ceba;
+    }
+    a {
+      color: #e3bd85;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    figure {
+      margin: 0;
+      background: #45513c;
+      border: 1px solid #7f8e6b;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    figcaption {
+      padding: 10px 14px;
+    }
+    @media (max-width: 800px) {
+      section {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <main>
+    <h1>Village runtime visuals</h1>
+    <p>
+      Native Pixi graphics: warm timber, plank interiors, blue linens, striped
+      markets, canvas shelters, leafy canopies and sandy village paths. All four
+      village variants retain their generated layouts and gameplay geometry.
+    </p>
+    <p>
+      Village overviews use 0.65 scale and suppressed darkness for inspection.
+      The night view uses normal visibility. The XL house is an offline
+      canonical-content showroom fixture, not an addition to regular world
+      generation.
+    </p>
+    <p>
+      <a href="browser-verification.json">Browser checks and measurements</a>
+    </p>
+    <section>
+      <figure>
+        <a href="village.png"
+          ><img src="village.png" alt="Civilian village" loading="lazy"
+        /></a>
+        <figcaption>Civilian village</figcaption>
+      </figure>
+      <figure>
+        <a href="scavenger-village.png"
+          ><img
+            src="scavenger-village.png"
+            alt="Scavenger village"
+            loading="lazy"
+        /></a>
+        <figcaption>Scavenger village</figcaption>
+      </figure>
+      <figure>
+        <a href="military-village.png"
+          ><img
+            src="military-village.png"
+            alt="Military village"
+            loading="lazy"
+        /></a>
+        <figcaption>Military village</figcaption>
+      </figure>
+      <figure>
+        <a href="fortified-extraction-village.png"
+          ><img
+            src="fortified-extraction-village.png"
+            alt="Fortified extraction"
+            loading="lazy"
+        /></a>
+        <figcaption>Fortified extraction</figcaption>
+      </figure>
+      <figure>
+        <a href="house_s.png"
+          ><img src="house_s.png" alt="Small house" loading="lazy"
+        /></a>
+        <figcaption>Small house</figcaption>
+      </figure>
+      <figure>
+        <a href="house_m.png"
+          ><img src="house_m.png" alt="Medium house" loading="lazy"
+        /></a>
+        <figcaption>Medium house</figcaption>
+      </figure>
+      <figure>
+        <a href="house_l.png"
+          ><img src="house_l.png" alt="Large house" loading="lazy"
+        /></a>
+        <figcaption>Large house</figcaption>
+      </figure>
+      <figure>
+        <a href="house_xl.png"
+          ><img
+            src="house_xl.png"
+            alt="Extra-large house fixture"
+            loading="lazy"
+        /></a>
+        <figcaption>Extra-large house fixture</figcaption>
+      </figure>
+      <figure>
+        <a href="village-night.png"
+          ><img src="village-night.png" alt="Night visibility" loading="lazy"
+        /></a>
+        <figcaption>Night visibility</figcaption>
+      </figure>
+    </section>
+  </main>
+</html>

@@ -6,6 +6,8 @@ import {
   type Container,
 } from "pixi.js";
 import { drawRect } from "@client/render/pixi/PixiGraphicUtils.ts";
+import { drawDungeonFloor } from "@client/render/dungeon/DungeonFloor.ts";
+import { drawVillageGround } from "@client/render/village/VillageGround.ts";
 import { HelipadOverlay } from "@client/render/pixi/HelipadOverlay.ts";
 import {
   PixiPlacementPreview,
@@ -29,9 +31,6 @@ import type {
 const GRID_CELL_SIZE = 64;
 const HOME_BASE_WIDTH = 1600;
 const HOME_BASE_HEIGHT = 1200;
-const DUNGEON_FLOOR_TILE_SIZE = 96;
-const DUNGEON_FLOOR_LIGHT = 0x6c6c6c;
-const DUNGEON_FLOOR_DARK = 0x5f5f5f;
 const GRID_DAY_FILL_COLOR = 0xd7f3d2;
 const GRID_NIGHT_FILL_COLOR = 0x3f5f46;
 const GRID_DAY_LINE_COLOR = 0x2d4f37;
@@ -310,6 +309,14 @@ export class PixiWorldView {
     this.drawGridGeometry();
   }
 
+  public getDungeonRoomRoleAt(x: number, y: number): string | undefined {
+    return this.mapState?.features.find(
+      (feature) =>
+        feature.role.startsWith("dungeon_") &&
+        pointInRectInclusive({ x, y }, feature),
+    )?.role;
+  }
+
   private syncHelipadOverlayPosition(map: MapSnapshot | null): void {
     const helipadMarker = map?.markers.find(
       (marker) => marker.id === "extraction_helipad",
@@ -581,8 +588,19 @@ export class PixiWorldView {
     }
 
     drawDungeonFloor(g, map);
+    drawVillageGround(g, map);
+
+    const villageMarkerIds = new Set(
+      map.features
+        .filter((f) => f.role === "village" || f.role.startsWith("village_"))
+        .map((f) => f.id),
+    );
 
     for (const marker of map.markers) {
+      // Dungeon room identities are in the floor art, not map-pin circles.
+      if (marker.archetype === "dungeon") continue;
+      if (villageMarkerIds.has(marker.id) && marker.id !== "extraction_helipad")
+        continue;
       if (!marker.discoveredByDefault && marker.importance !== "major") {
         continue;
       }
@@ -985,34 +1003,6 @@ function worldSectorColor(archetype: string): number {
   }
 }
 
-function drawDungeonFloor(g: Graphics, map: MapSnapshot): void {
-  const bounds = map.dungeonBounds;
-  const width = bounds.maxX - bounds.minX;
-  const height = bounds.maxY - bounds.minY;
-  g.rect(bounds.minX, bounds.minY, width, height).fill({
-    color: DUNGEON_FLOOR_DARK,
-    alpha: 0.88,
-  });
-
-  for (let y = bounds.minY; y < bounds.maxY; y += DUNGEON_FLOOR_TILE_SIZE) {
-    for (let x = bounds.minX; x < bounds.maxX; x += DUNGEON_FLOOR_TILE_SIZE) {
-      const tileMaxX = Math.min(x + DUNGEON_FLOOR_TILE_SIZE, bounds.maxX);
-      const tileMaxY = Math.min(y + DUNGEON_FLOOR_TILE_SIZE, bounds.maxY);
-      const color =
-        (Math.floor((x - bounds.minX) / DUNGEON_FLOOR_TILE_SIZE) +
-          Math.floor((y - bounds.minY) / DUNGEON_FLOOR_TILE_SIZE)) %
-          2 ===
-        0
-          ? DUNGEON_FLOOR_LIGHT
-          : DUNGEON_FLOOR_DARK;
-      g.rect(x, y, tileMaxX - x, tileMaxY - y).fill({
-        color,
-        alpha: 0.72,
-      });
-    }
-  }
-}
-
 function minimapMarkerColor(archetype: string, risk?: string): number {
   switch (risk) {
     case "low":
@@ -1046,33 +1036,49 @@ function drawWorldHelipad(
   y: number,
   radius: number,
 ): void {
-  g.circle(x, y, radius)
-    .fill({ color: 0xddcc44, alpha: 0.55 })
-    .stroke({ width: 6, color: 0xaa9920, alpha: 0.9 });
-  g.circle(x, y, radius * 0.82).stroke({
-    width: 3,
-    color: 0xaa9920,
-    alpha: 0.7,
-  });
+  // An inscribed square landing surface keeps its corners inside the existing
+  // circular landing zone. The live boarding ring remains in HelipadOverlay.
+  const half = radius / Math.SQRT2;
+  g.roundRect(x - half, y - half, half * 2, half * 2, 14)
+    .fill({ color: 0x7c8469, alpha: 1 })
+    .stroke({ width: 5, color: 0x3e493a, alpha: 1 });
+  g.roundRect(
+    x - half + 7,
+    y - half + 7,
+    half * 2 - 14,
+    half * 2 - 14,
+    9,
+  ).stroke({ width: 2, color: 0xe4debd, alpha: 0.9 });
+  for (const sx of [-1, 1]) {
+    for (const sy of [-1, 1]) {
+      g.roundRect(
+        x + sx * (half - 18) - 4,
+        y + sy * (half - 18) - 4,
+        8,
+        8,
+        2,
+      ).fill({ color: 0xffdf8e, alpha: 1 });
+    }
+  }
 
   const hBarW = radius * 0.18;
   const hBarH = radius * 0.75;
   const hCrossH = radius * 0.15;
   const hCrossW = radius * 0.46;
   g.rect(x - hCrossW / 2 - hBarW, y - hBarH / 2, hBarW, hBarH).fill({
-    color: 0x6b5500,
-    alpha: 0.85,
+    color: 0xf0e8cd,
+    alpha: 1,
   });
   g.rect(x + hCrossW / 2, y - hBarH / 2, hBarW, hBarH).fill({
-    color: 0x6b5500,
-    alpha: 0.85,
+    color: 0xf0e8cd,
+    alpha: 1,
   });
   g.rect(
     x - hCrossW / 2 - hBarW,
     y - hCrossH / 2,
     hCrossW + hBarW * 2,
     hCrossH,
-  ).fill({ color: 0x6b5500, alpha: 0.85 });
+  ).fill({ color: 0xf0e8cd, alpha: 1 });
 }
 
 function inverseLerp(start: number, end: number, value: number): number {

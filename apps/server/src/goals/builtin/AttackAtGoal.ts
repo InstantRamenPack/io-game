@@ -13,13 +13,14 @@ export class AttackAtGoal<
 > extends Goal<TSelf> {
   private readonly weaponSlot: number;
   private readonly minIntervalTicks: number;
-  private ticksSinceLastAttack: number;
+  private state:
+    | { kind: "ready" }
+    | { kind: "cooldown"; ticksRemaining: number } = { kind: "ready" };
 
   constructor(priority: number, weaponSlot: number, minIntervalTicks = 0) {
     super(priority, ["attack"]);
     this.weaponSlot = weaponSlot;
     this.minIntervalTicks = minIntervalTicks;
-    this.ticksSinceLastAttack = minIntervalTicks;
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
@@ -32,15 +33,21 @@ export class AttackAtGoal<
   }
 
   public override tick(ctx: GoalContext<TSelf>): void {
-    this.ticksSinceLastAttack += 1;
+    if (this.state.kind === "cooldown") {
+      this.state.ticksRemaining--;
+      if (this.state.ticksRemaining <= 0) this.state = { kind: "ready" };
+    }
 
     const weapon = this.resolveWeapon(ctx);
     const target = this.resolveTargetInRange(ctx, weapon);
-    if (!target || this.ticksSinceLastAttack < this.minIntervalTicks) {
+    if (!target || this.state.kind === "cooldown") {
       return;
     }
 
-    this.ticksSinceLastAttack = 0;
+    this.state =
+      this.minIntervalTicks > 0
+        ? { kind: "cooldown", ticksRemaining: this.minIntervalTicks }
+        : { kind: "ready" };
     weapon.hit(
       ctx.world,
       ctx.self,

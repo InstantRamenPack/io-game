@@ -32,6 +32,9 @@ export function createLaunchController({
   lobbyHudController,
   resolvePlayerName,
 }: LaunchControllerOptions): LaunchController {
+  let launch: { kind: "idle" } | { kind: "initializing"; playerName: string } =
+    { kind: "idle" };
+
   function clearNameError(): void {
     elements.playerNameError.hidden = true;
     elements.playerNameError.textContent = "";
@@ -41,25 +44,33 @@ export function createLaunchController({
     elements.playerNameError.hidden = false;
     elements.playerNameError.textContent = message;
   }
-  function applyGameplayShellState(connected: boolean): void {
-    hudController.setVisible(connected);
-    chatController.setVisible(connected);
-    lobbyHudController.setVisible(connected);
-
-    elements.launchBtn.textContent = connected ? "Connected" : "Play";
-    elements.launchBtn.disabled = connected;
+  function applyGameplayShellState(
+    mode: "menu" | "connecting" | "playing",
+  ): void {
+    const visible = mode === "playing";
+    hudController.setVisible(visible);
+    chatController.setVisible(visible);
+    lobbyHudController.setVisible(visible);
+    sessionUiController.setMode(mode);
+    elements.launchBtn.textContent =
+      mode === "playing"
+        ? "Connected"
+        : mode === "connecting"
+          ? "Connecting..."
+          : "Play";
+    elements.launchBtn.disabled = mode !== "menu";
   }
 
   function enterSessionUi(): void {
-    applyGameplayShellState(true);
-    sessionUiController.showPlaying();
+    launch = { kind: "idle" };
+    applyGameplayShellState("playing");
     hudController.refreshUi();
   }
 
   function exitSessionUi(options: { connectionErrorMessage?: string }): void {
     hudController.reset();
-    applyGameplayShellState(false);
-    sessionUiController.showMenu();
+    launch = { kind: "idle" };
+    applyGameplayShellState("menu");
     if (options.connectionErrorMessage) {
       console.error(options.connectionErrorMessage);
     }
@@ -78,10 +89,9 @@ export function createLaunchController({
       return;
     }
 
-    const button = elements.launchBtn;
-    button.textContent = "Connecting...";
-    button.disabled = true;
-    sessionUiController.showConnecting();
+    const attempt = { kind: "initializing" as const, playerName };
+    launch = attempt;
+    applyGameplayShellState("connecting");
 
     const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const wsUrl = `${wsProtocol}//${window.location.host}/ws`;
@@ -89,11 +99,13 @@ export function createLaunchController({
     void gameClient
       .initRenderer(elements.gameRoot)
       .then(() => {
+        if (launch !== attempt) return;
+        launch = { kind: "idle" };
         gameClient.start(wsUrl, { playerName });
       })
       .catch((error) => {
-        button.textContent = "Play";
-        button.disabled = false;
+        if (launch !== attempt) return;
+        exitSessionUi({});
         console.error("Failed to initialize renderer:", error);
       });
   });

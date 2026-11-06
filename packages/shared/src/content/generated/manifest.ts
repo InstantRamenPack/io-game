@@ -26,10 +26,12 @@ import structureHouseMJson from "@shared/content/structure/house_m.json";
 import structureHouseSJson from "@shared/content/structure/house_s.json";
 import structureHouseXlJson from "@shared/content/structure/house_xl.json";
 import structureMarketStallJson from "@shared/content/structure/market_stall.json";
+import structureSarcophagusJson from "@shared/content/structure/sarcophagus.json";
 import structureStonePillarJson from "@shared/content/structure/stone_pillar.json";
 import structureTreeJson from "@shared/content/structure/tree.json";
 import structureTripwireJson from "@shared/content/structure/tripwire.json";
 import structureVehicleWreckJson from "@shared/content/structure/vehicle_wreck.json";
+import structureVillageWallJson from "@shared/content/structure/village_wall.json";
 import structureWeaponRackJson from "@shared/content/structure/weapon_rack.json";
 import structureWoodenBedJson from "@shared/content/structure/wooden_bed.json";
 import structureWoodenChairJson from "@shared/content/structure/wooden_chair.json";
@@ -212,6 +214,11 @@ export const structureContentEntries = [
   ),
   makeParsedEntityContentEntry(
     "structure",
+    "sarcophagus",
+    structureSarcophagusJson,
+  ),
+  makeParsedEntityContentEntry(
+    "structure",
     "stone_pillar",
     structureStonePillarJson,
   ),
@@ -221,6 +228,11 @@ export const structureContentEntries = [
     "structure",
     "vehicle_wreck",
     structureVehicleWreckJson,
+  ),
+  makeParsedEntityContentEntry(
+    "structure",
+    "village_wall",
+    structureVillageWallJson,
   ),
   makeParsedEntityContentEntry(
     "structure",

@@ -68,6 +68,13 @@ import {
   rectsOverlap,
 } from "@server/world/generation/layoutGeometry.ts";
 import { createDungeonPlan } from "@server/world/generation/dungeonLayout.ts";
+import {
+  assignVillageFortifications,
+  createVillageWall,
+  villageGateApproach,
+  villageGuardSlots,
+  villageGuardTypes,
+} from "@server/world/generation/villageFortification.ts";
 const PROCEDURAL_CONTENT = proceduralContentConfig;
 
 const PROCEDURAL_CRATE_TYPE_ID = "structure:crate" as ResourceId;
@@ -1947,6 +1954,12 @@ function placeAndBuildVillages(
   );
 
   assignVillageTiers(placed, context);
+  assignVillageFortifications(
+    context.seed,
+    placed,
+    context.sectors,
+    proceduralWorldCenter(),
+  );
 
   const touchedSectorIds = new Set<string>();
   for (const village of placed) {
@@ -1973,6 +1986,38 @@ function placeAndBuildVillages(
     ensureVillageHasGroundLoot(sector, village);
   }
 
+  for (const village of placed) {
+    if (village.fortification.kind !== "walled") continue;
+    const sector = context.sectors.find((s) => s.id === village.sectorId)!;
+    const approach = villageGateApproach(village);
+    // A single compound wall gets priority over scenery in overlap pruning,
+    // so pruning can never remove a segment and create another entrance.
+    sector.structures.unshift(createVillageWall(village));
+    for (let index = sector.structures.length - 1; index >= 0; index--) {
+      const spec = sector.structures[index]!;
+      if (spec.typeId === "structure:tree" && overlapsRect(spec, approach))
+        sector.structures.splice(index, 1);
+    }
+    pruneTreesOverlappingStructures(sector.structures);
+    addFeature(
+      sector.features,
+      sector.minimapMarkers,
+      `${village.id}_entrance`,
+      "Village Gate",
+      "village_entrance",
+      sector.archetype,
+      (approach.minX + approach.maxX) / 2,
+      (approach.minY + approach.maxY) / 2,
+      approach.maxX - approach.minX,
+      approach.maxY - approach.minY,
+      village.danger,
+      false,
+      "route",
+      village.kind === "extraction_fortified",
+      village.lootTier,
+    );
+  }
+
   for (const sector of context.sectors) {
     if (!touchedSectorIds.has(sector.id)) {
       continue;
@@ -1984,7 +2029,56 @@ function placeAndBuildVillages(
     );
   }
 
+  for (const village of placed) {
+    if (village.fortification.kind !== "walled") continue;
+    const sector = context.sectors.find((s) => s.id === village.sectorId)!;
+    const slots = villageGuardSlots(village);
+    for (const typeId of villageGuardTypes(village)) {
+      if (!typeId.startsWith("enemy:") || LEGENDARY_BOSS_TYPE_IDS.has(typeId))
+        throw new Error("Village guards must be regular enemies.");
+      const guard = slots
+        .map((point) => spawn(typeId, point.x, point.y))
+        .find((candidate) => {
+          const hitboxes = resolveSpawnHitboxes(candidate);
+          if (!hitboxes)
+            throw new Error(`Missing guard hitboxes for ${typeId}.`);
+          return ![
+            ...sector.structures,
+            ...sector.buildings,
+            ...sector.enemies,
+          ].some((other) => {
+            const blockers = resolveSpawnHitboxes(other);
+            return blockers && doResolvedRectSetsOverlap(hitboxes, blockers);
+          });
+        });
+      if (!guard)
+        throw new Error(`No clear exterior guard position for ${village.id}.`);
+      guard.label = `village_guard:${village.id}`;
+      sector.enemies.push(guard);
+    }
+  }
+
   return placed;
+}
+
+function fitFortifiedVillageSpawn(
+  spec: ProceduralSpawnSpec,
+  village: ProceduralVillagePlan,
+): void {
+  if (village.fortification.kind === "open") return;
+  const hitboxes = resolveSpawnHitboxes(spec);
+  if (!hitboxes)
+    throw new Error(`Missing fortified village hitboxes for ${spec.typeId}.`);
+  const bounds = boundsForResolvedHitboxes(hitboxes);
+  const inset = VILLAGE_GENERATION.fortification.interiorInset;
+  const minX = spec.x + village.minX + inset - bounds.minX;
+  const maxX = spec.x + village.maxX - inset - bounds.maxX;
+  const minY = spec.y + village.minY + inset - bounds.minY;
+  const maxY = spec.y + village.maxY - inset - bounds.maxY;
+  if (minX > maxX || minY > maxY)
+    throw new Error(`${spec.typeId} cannot fit inside ${village.id}.`);
+  spec.x = clamp(spec.x, minX, maxX);
+  spec.y = clamp(spec.y, minY, maxY);
 }
 
 function listRandomVillageEligibleSectors(
@@ -2179,6 +2273,7 @@ function createVillagePlan(
     danger: "low",
     lootTier: "common",
     poiRoles,
+    fortification: { kind: "open" },
     minX: snapEdge(snappedCenter.x - width / 2),
     minY: snapEdge(snappedCenter.y - height / 2),
     maxX: snapEdge(snappedCenter.x + width / 2),
@@ -2587,6 +2682,7 @@ function applyVillageRoomTemplate(
 
   for (const structure of template.structures ?? []) {
     if ("kind" in structure) {
+      const startIndex = structures.length;
       addMilitaryFence(
         structures,
         offsetPoint(room.center, structure.dx, structure.dy),
@@ -2594,10 +2690,12 @@ function applyVillageRoomTemplate(
         structure.height,
         template.id,
       );
+      for (let index = startIndex; index < structures.length; index++)
+        fitFortifiedVillageSpawn(structures[index]!, village);
       continue;
     }
-    const x = room.center.x + structure.dx;
-    const y = room.center.y + structure.dy;
+    let x = room.center.x + structure.dx;
+    let y = room.center.y + structure.dy;
     const rotation = structure.rotated ? cardinalRotation(rng) : 0;
     const structureSpawn = withTemplateLabel(
       structure.rotated
@@ -2605,6 +2703,11 @@ function applyVillageRoomTemplate(
         : spawn(structure.typeId, x, y),
       template.id,
     );
+    if (village.fortification.kind === "walled") {
+      fitFortifiedVillageSpawn(structureSpawn, village);
+      x = structureSpawn.x;
+      y = structureSpawn.y;
+    }
     if (shouldBlockSpawn(structureSpawn, structure.typeId)) {
       continue;
     }
@@ -2703,6 +2806,7 @@ function applyVillageRoomTemplate(
       ),
       template.id,
     );
+    fitFortifiedVillageSpawn(crateSpec, village);
     if (!shouldBlockSpawn(crateSpec)) {
       structures.push(crateSpec);
     }
@@ -2712,6 +2816,7 @@ function applyVillageRoomTemplate(
       spawn(enemy.typeId, room.center.x + enemy.dx, room.center.y + enemy.dy),
       template.id,
     );
+    fitFortifiedVillageSpawn(enemySpec, village);
     if (!shouldBlockSpawn(enemySpec)) {
       enemies.push(enemySpec);
     }
@@ -2779,6 +2884,7 @@ function addVillageEnemies(
         room.maxY - 64,
       ),
     );
+    fitFortifiedVillageSpawn(enemySpec, village);
     if (
       !blockedRect ||
       room.role === "helipad" ||

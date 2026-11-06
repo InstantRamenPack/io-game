@@ -25,14 +25,18 @@ export class RangedAttackGoal<
   private readonly strafeSwapTicks: number;
   private readonly leadBlendFactor: number;
   private readonly maxFireDistance: number;
-  private strafeSign: -1 | 1 = 1;
-  private ticksUntilSwap: number;
+  private strafe: {
+    kind: "clockwise" | "counterclockwise";
+    ticksUntilSwap: number;
+  };
   private readonly repathIntervalTicks = DEFAULT_REPATH_INTERVAL_TICKS;
-  private cachedWaypoint: Waypoint | null = null;
-  private hasPathSample = false;
-  private lastRepathTick = Number.NEGATIVE_INFINITY;
-  private nextScheduledRepathTick = Number.NEGATIVE_INFINITY;
-  private lastDestinationTile: TilePoint | null = null;
+  private pathState:
+    | { kind: "unsampled" }
+    | (({ kind: "blocked" } | { kind: "following"; waypoint: Waypoint }) & {
+        lastRepathTick: number;
+        nextRepathTick: number;
+        destinationTile: TilePoint;
+      }) = { kind: "unsampled" };
 
   constructor(
     priority: number,
@@ -50,7 +54,7 @@ export class RangedAttackGoal<
     this.strafeSwapTicks = Math.max(1, strafeSwapTicks);
     this.leadBlendFactor = Math.max(0, leadBlendFactor);
     this.maxFireDistance = maxFireDistance;
-    this.ticksUntilSwap = this.strafeSwapTicks;
+    this.strafe = { kind: "clockwise", ticksUntilSwap: this.strafeSwapTicks };
   }
 
   public override canStart(ctx: GoalContext<TSelf>): boolean {
@@ -59,7 +63,7 @@ export class RangedAttackGoal<
   }
 
   public override start(_ctx: GoalContext<TSelf>): void {
-    this.ticksUntilSwap = this.strafeSwapTicks;
+    this.strafe.ticksUntilSwap = this.strafeSwapTicks;
     this.clearPathState();
   }
 
@@ -92,8 +96,8 @@ export class RangedAttackGoal<
       aimPoint.x - ctx.self.x,
     );
     ctx.self.rotation = aimTheta;
-    this.ticksUntilSwap -= 1;
-    if (this.ticksUntilSwap <= 0) {
+    this.strafe.ticksUntilSwap -= 1;
+    if (this.strafe.ticksUntilSwap <= 0) {
       this.flipStrafeDirection();
     }
 
@@ -111,7 +115,7 @@ export class RangedAttackGoal<
         target.y,
       );
       if (this.shouldRepath(ctx, destinationTile)) {
-        this.cachedWaypoint = ctx.world.goalFieldCache.getCachedWaypoint(
+        const waypoint = ctx.world.goalFieldCache.getCachedWaypoint(
           ctx,
           target.x,
           target.y,
@@ -123,12 +127,17 @@ export class RangedAttackGoal<
               target.y,
             ),
         );
-        this.hasPathSample = true;
-        this.lastRepathTick = ctx.world.tick;
-        this.nextScheduledRepathTick = this.computeNextScheduledRepathTick(ctx);
-        this.lastDestinationTile = destinationTile;
+        this.pathState = {
+          ...(waypoint
+            ? { kind: "following" as const, waypoint }
+            : { kind: "blocked" as const }),
+          lastRepathTick: ctx.world.tick,
+          nextRepathTick: this.computeNextScheduledRepathTick(ctx),
+          destinationTile,
+        };
       }
-      const waypoint = this.cachedWaypoint ?? target;
+      const waypoint =
+        this.pathState.kind === "following" ? this.pathState.waypoint : target;
       const pathDx = waypoint.x - ctx.self.x;
       const pathDy = waypoint.y - ctx.self.y;
       const pathDist = Math.hypot(pathDx, pathDy);
@@ -170,7 +179,7 @@ export class RangedAttackGoal<
   }
 
   public override stop(ctx: GoalContext<TSelf>): void {
-    this.ticksUntilSwap = this.strafeSwapTicks;
+    this.strafe.ticksUntilSwap = this.strafeSwapTicks;
     this.clearPathState();
     ctx.self.setDesiredVelocity(0, 0);
   }
@@ -179,34 +188,36 @@ export class RangedAttackGoal<
     ctx: GoalContext<TSelf>,
     destinationTile: TilePoint,
   ): boolean {
-    if (!this.hasPathSample) {
+    if (this.pathState.kind === "unsampled") {
       return true;
     }
     if (this.hasReachedCachedWaypoint(ctx)) {
       return true;
     }
     if (
-      !this.lastDestinationTile ||
-      this.lastDestinationTile.x !== destinationTile.x ||
-      this.lastDestinationTile.y !== destinationTile.y
+      this.pathState.destinationTile.x !== destinationTile.x ||
+      this.pathState.destinationTile.y !== destinationTile.y
     ) {
       return true;
     }
-    if (ctx.world.tick < this.nextScheduledRepathTick) {
+    if (ctx.world.tick < this.pathState.nextRepathTick) {
       return false;
     }
-    if (ctx.world.tick - this.lastRepathTick >= this.repathIntervalTicks) {
+    if (
+      ctx.world.tick - this.pathState.lastRepathTick >=
+      this.repathIntervalTicks
+    ) {
       return true;
     }
     return false;
   }
 
   private hasReachedCachedWaypoint(ctx: GoalContext<TSelf>): boolean {
-    if (!this.cachedWaypoint) {
+    if (this.pathState.kind !== "following") {
       return false;
     }
-    const waypointDeltaX = this.cachedWaypoint.x - ctx.self.x;
-    const waypointDeltaY = this.cachedWaypoint.y - ctx.self.y;
+    const waypointDeltaX = this.pathState.waypoint.x - ctx.self.x;
+    const waypointDeltaY = this.pathState.waypoint.y - ctx.self.y;
     return (
       waypointDeltaX * waypointDeltaX + waypointDeltaY * waypointDeltaY <=
       WAYPOINT_REACHED_DISTANCE_SQUARED
@@ -214,11 +225,7 @@ export class RangedAttackGoal<
   }
 
   private clearPathState(): void {
-    this.hasPathSample = false;
-    this.cachedWaypoint = null;
-    this.lastDestinationTile = null;
-    this.lastRepathTick = Number.NEGATIVE_INFINITY;
-    this.nextScheduledRepathTick = Number.NEGATIVE_INFINITY;
+    this.pathState = { kind: "unsampled" };
   }
 
   private computeNextScheduledRepathTick(ctx: GoalContext<TSelf>): number {
@@ -277,13 +284,13 @@ export class RangedAttackGoal<
     directionX: number,
     directionY: number,
   ): { x: number; y: number } {
-    let strafeX = -directionY * this.strafeSign;
-    let strafeY = directionX * this.strafeSign;
+    let strafeX = -directionY * (this.strafe.kind === "clockwise" ? 1 : -1);
+    let strafeY = directionX * (this.strafe.kind === "clockwise" ? 1 : -1);
 
     if (!this.wouldStayWithinBounds(ctx, strafeX, strafeY)) {
       this.flipStrafeDirection();
-      strafeX = -directionY * this.strafeSign;
-      strafeY = directionX * this.strafeSign;
+      strafeX = -directionY * (this.strafe.kind === "clockwise" ? 1 : -1);
+      strafeY = directionX * (this.strafe.kind === "clockwise" ? 1 : -1);
       if (!this.wouldStayWithinBounds(ctx, strafeX, strafeY)) {
         return { x: 0, y: 0 };
       }
@@ -309,7 +316,8 @@ export class RangedAttackGoal<
   }
 
   private flipStrafeDirection(): void {
-    this.strafeSign = this.strafeSign === 1 ? -1 : 1;
-    this.ticksUntilSwap = this.strafeSwapTicks;
+    this.strafe.kind =
+      this.strafe.kind === "clockwise" ? "counterclockwise" : "clockwise";
+    this.strafe.ticksUntilSwap = this.strafeSwapTicks;
   }
 }

@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>IO Game — Ideal world concepts</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: #171d18;
+        color: #e9eddf;
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+      }
+      header,
+      main,
+      footer {
+        max-width: 1440px;
+        margin: auto;
+        padding: 32px;
+      }
+      header {
+        padding-bottom: 12px;
+      }
+      h1 {
+        font-size: clamp(28px, 4vw, 48px);
+        margin: 8px 0;
+        font-weight: 650;
+        letter-spacing: -0.04em;
+      }
+      p {
+        color: #b9c2af;
+        max-width: 760px;
+      }
+      nav {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 24px 0;
+      }
+      a {
+        color: #cce2ac;
+        text-decoration: none;
+      }
+      nav a {
+        padding: 8px 16px;
+        border: 1px solid #3c4936;
+        border-radius: 999px;
+      }
+      nav a:hover {
+        background: #34422d;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+      }
+      section {
+        scroll-margin-top: 24px;
+        margin-bottom: 64px;
+      }
+      h2 {
+        font-size: 24px;
+        font-weight: 600;
+        margin: 0 0 20px;
+      }
+      figure {
+        margin: 0;
+        border: 1px solid #34402f;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #222b20;
+      }
+      img {
+        width: 100%;
+        height: auto;
+        aspect-ratio: 3/2;
+        object-fit: contain;
+        display: block;
+        background: #2a3027;
+      }
+      figcaption {
+        padding: 14px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+      }
+      figcaption a {
+        font-size: 13px;
+        color: #a8bc91;
+      }
+      footer {
+        color: #a5b49a;
+        font-size: 14px;
+        border-top: 1px solid #34402f;
+      }
+      @media (max-width: 760px) {
+        header,
+        main,
+        footer {
+          padding: 20px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p>IO GAME · ENVIRONMENT CONCEPTS</p>
+      <h1>Rooms, houses, and villages</h1>
+      <p>
+        17 idealized concepts using the existing game's top-down visual
+        language. Click any image for its full-resolution PNG.
+      </p>
+      <nav>
+        <a href="#dungeon">9 dungeon rooms</a><a href="#houses">4 houses</a
+        ><a href="#villages">4 village layouts</a
+        ><a href="prompts.json">Prompts and provenance</a>
+      </nav>
+    </header>
+    <main>
+      <section id="dungeon">
+        <h2>Dungeon rooms</h2>
+        <div class="grid">
+          <figure>
+            <a href="dungeon/entrance.png" target="_blank"
+              ><img
+                src="dungeon/entrance.png"
+                alt="Entrance concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Entrance</strong
+              ><a href="dungeon/entrance.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/combat.png" target="_blank"
+              ><img
+                src="dungeon/combat.png"
+                alt="Combat concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Combat</strong
+              ><a href="dungeon/combat.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/enemy-swarm.png" target="_blank"
+              ><img
+                src="dungeon/enemy-swarm.png"
+                alt="Enemy swarm concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Enemy swarm</strong
+              ><a href="dungeon/enemy-swarm.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/treasure.png" target="_blank"
+              ><img
+                src="dungeon/treasure.png"
+                alt="Treasure concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Treasure</strong
+              ><a href="dungeon/treasure.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/maze.png" target="_blank"
+              ><img
+                src="dungeon/maze.png"
+                alt="Maze concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Maze</strong
+              ><a href="dungeon/maze.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/trap.png" target="_blank"
+              ><img
+                src="dungeon/trap.png"
+                alt="Trap concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Trap</strong
+              ><a href="dungeon/trap.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/armory.png" target="_blank"
+              ><img
+                src="dungeon/armory.png"
+                alt="Armory concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Armory</strong
+              ><a href="dungeon/armory.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/mini-boss.png" target="_blank"
+              ><img
+                src="dungeon/mini-boss.png"
+                alt="Mini-boss concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Mini-boss</strong
+              ><a href="dungeon/mini-boss.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="dungeon/boss.png" target="_blank"
+              ><img
+                src="dungeon/boss.png"
+                alt="Boss concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Boss</strong
+              ><a href="dungeon/boss.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="houses">
+        <h2>Village houses</h2>
+        <div class="grid">
+          <figure>
+            <a href="houses/small.png" target="_blank"
+              ><img
+                src="houses/small.png"
+                alt="Small house concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Small house</strong
+              ><a href="houses/small.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="houses/medium.png" target="_blank"
+              ><img
+                src="houses/medium.png"
+                alt="Medium house concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Medium house</strong
+              ><a href="houses/medium.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="houses/large.png" target="_blank"
+              ><img
+                src="houses/large.png"
+                alt="Large house concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Large house</strong
+              ><a href="houses/large.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="houses/extra-large.png" target="_blank"
+              ><img
+                src="houses/extra-large.png"
+                alt="Extra-large house concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Extra-large house</strong
+              ><a href="houses/extra-large.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+      <section id="villages">
+        <h2>Village layouts</h2>
+        <div class="grid">
+          <figure>
+            <a href="villages/civilian.png" target="_blank"
+              ><img
+                src="villages/civilian.png"
+                alt="Civilian village concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Civilian village</strong
+              ><a href="villages/civilian.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="villages/scavenger.png" target="_blank"
+              ><img
+                src="villages/scavenger.png"
+                alt="Scavenger village concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Scavenger village</strong
+              ><a href="villages/scavenger.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="villages/military.png" target="_blank"
+              ><img
+                src="villages/military.png"
+                alt="Military village concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Military village</strong
+              ><a href="villages/military.png" download>Download PNG</a>
+            </figcaption>
+          </figure>
+          <figure>
+            <a href="villages/fortified-extraction.png" target="_blank"
+              ><img
+                src="villages/fortified-extraction.png"
+                alt="Fortified extraction village concept"
+                loading="lazy"
+                width="1536"
+                height="1024"
+            /></a>
+            <figcaption>
+              <strong>Fortified extraction village</strong
+              ><a href="villages/fortified-extraction.png" download
+                >Download PNG</a
+              >
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+    </main>
+    <footer>
+      Generated with the built-in image generation tool, using in-game renders
+      and authored content as references. These are visual design concepts;
+      runtime maps and assets were not replaced.
+    </footer>
+  </body>
+</html>

@@ -1,3 +1,7 @@
+import {
+  getHeldSlot,
+  getOpenChestId,
+} from "@client/render/hud/HudInteractionState.ts";
 import type { PointerInput } from "@client/client/clientTypes.ts";
 import type { HudInteractionState } from "@client/render/hud/HudInteractionState.ts";
 import type { ChestSlotRef } from "@client/render/hud/ChestView.ts";
@@ -11,23 +15,15 @@ import { CHEST_SLOT_COUNT } from "@shared/gameplay/constants.ts";
 import { getItemContent } from "@shared/content/catalog.ts";
 
 export class ChestHudCoordinator {
-  private draggedRef: ChestSlotRef | null = null;
-  private pointerDown: {
-    ref: ChestSlotRef;
-    screenX: number;
-    screenY: number;
-  } | null = null;
   private static readonly DRAG_THRESHOLD_PX = 8;
 
   public open(state: HudInteractionState, chestEntityId: number): void {
-    state.chestOpen = true;
-    state.openChestEntityId = chestEntityId;
+    state.storage = { kind: "open", entityId: chestEntityId };
     this.clearDragState(state);
   }
 
   public close(state: HudInteractionState): void {
-    state.chestOpen = false;
-    state.openChestEntityId = null;
+    state.storage = { kind: "closed" };
     this.clearDragState(state);
   }
 
@@ -39,11 +35,11 @@ export class ChestHudCoordinator {
     state: HudInteractionState,
     selectors: GameSelectors,
   ): { changed: boolean } {
-    if (!state.chestOpen || state.openChestEntityId === null) {
+    if (!(state.storage.kind === "open") || getOpenChestId(state) === null) {
       return { changed: false };
     }
     const chests = selectors.getChests();
-    const openChest = chests.find((c) => c.id === state.openChestEntityId);
+    const openChest = chests.find((c) => c.id === getOpenChestId(state));
     if (
       !openChest ||
       !isPlayerNearChest(selectors.getPlayerEntity(), openChest)
@@ -92,42 +88,37 @@ export class ChestHudCoordinator {
     }
 
     if (pointer.kind === "move") {
-      if (
-        this.pointerDown &&
-        this.draggedRef === null &&
-        state.heldChestSlotRef
-      ) {
-        const dx = pointer.screenX - this.pointerDown.screenX;
-        const dy = pointer.screenY - this.pointerDown.screenY;
+      const interaction = state.chestInteraction;
+      if (interaction.kind === "pressed") {
+        const dx = pointer.screenX - interaction.screenX;
+        const dy = pointer.screenY - interaction.screenY;
         if (Math.hypot(dx, dy) >= ChestHudCoordinator.DRAG_THRESHOLD_PX) {
-          this.draggedRef = this.pointerDown.ref;
+          state.chestInteraction = { kind: "dragging", ref: interaction.ref };
         }
       }
       return true;
     }
 
     if (pointer.kind === "up") {
+      const interaction = state.chestInteraction;
       if (
-        this.draggedRef !== null &&
+        interaction.kind === "dragging" &&
         hoveredRef !== null &&
-        (this.draggedRef.source !== hoveredRef.source ||
-          this.draggedRef.index !== hoveredRef.index)
+        (interaction.ref.source !== hoveredRef.source ||
+          interaction.ref.index !== hoveredRef.index)
       ) {
-        queueChestMove(this.draggedRef, hoveredRef);
+        queueChestMove(interaction.ref, hoveredRef);
       } else if (hoveredRef === null) {
-        const dropRef = this.draggedRef ?? state.heldChestSlotRef;
-        if (dropRef) {
+        const dropRef = getHeldSlot(interaction);
+        if (dropRef)
           options.tryRecycleDrop?.(pointer.screenX, pointer.screenY, dropRef);
-        }
       }
-      this.pointerDown = null;
       this.clearDragState(state);
       markDirty();
       return true;
     }
 
     if (hoveredRef === null) {
-      this.pointerDown = null;
       this.clearDragState(state);
       markDirty();
       return true;
@@ -147,13 +138,14 @@ export class ChestHudCoordinator {
       }
       return true;
     }
-    if (state.heldChestSlotRef !== null) {
-      const held = state.heldChestSlotRef;
+    const held = getHeldSlot(state.chestInteraction);
+    if (held !== null) {
       if (
         held.source === hoveredRef.source &&
         held.index === hoveredRef.index
       ) {
-        this.pointerDown = {
+        state.chestInteraction = {
+          kind: "pressed",
           ref: hoveredRef,
           screenX: pointer.screenX,
           screenY: pointer.screenY,
@@ -162,7 +154,6 @@ export class ChestHudCoordinator {
       }
       queueChestMove(held, hoveredRef);
       this.clearDragState(state);
-      this.pointerDown = null;
       markDirty();
       return true;
     }
@@ -171,8 +162,8 @@ export class ChestHudCoordinator {
       return true;
     }
 
-    state.heldChestSlotRef = hoveredRef;
-    this.pointerDown = {
+    state.chestInteraction = {
+      kind: "pressed",
       ref: hoveredRef,
       screenX: pointer.screenX,
       screenY: pointer.screenY,
@@ -190,7 +181,7 @@ export class ChestHudCoordinator {
   }): boolean {
     const { state, pointer, selectors, openChest, queueBuildPlacement } =
       options;
-    if (state.chestOpen) {
+    if (state.storage.kind === "open") {
       return true;
     }
 
@@ -225,18 +216,16 @@ export class ChestHudCoordinator {
     state: HudInteractionState,
     selectors: GameSelectors,
   ): readonly InventorySlotSnapshot[] | null {
-    if (!state.chestOpen || state.openChestEntityId === null) {
+    if (!(state.storage.kind === "open") || getOpenChestId(state) === null) {
       return null;
     }
     const chests = selectors.getChests();
-    const chest = chests.find((c) => c.id === state.openChestEntityId);
+    const chest = chests.find((c) => c.id === getOpenChestId(state));
     return chest?.chestSlots ?? buildEmptyChestSlots();
   }
 
   private clearDragState(state: HudInteractionState): void {
-    state.heldChestSlotRef = null;
-    this.draggedRef = null;
-    this.pointerDown = null;
+    state.chestInteraction = { kind: "idle" };
   }
 }
 

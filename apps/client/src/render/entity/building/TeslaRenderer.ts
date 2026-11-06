@@ -1,3 +1,4 @@
+import { TimedAnimation } from "@client/render/TimedAnimation.ts";
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
 import type {
@@ -17,7 +18,7 @@ const PULSE_START_RADIUS = 16;
 
 export class TeslaRenderer extends BaseEntityRenderer {
   private readonly pulseRingGraphic: PIXI.Graphics;
-  private pulseRemainingMs = 0;
+  private readonly pulse = new TimedAnimation();
 
   constructor(pixiRenderer: PixiRenderer, options: EntityRendererOptions = {}) {
     super(pixiRenderer, options);
@@ -30,8 +31,7 @@ export class TeslaRenderer extends BaseEntityRenderer {
       1,
       this.pixiRenderer.getEffectiveSimulationTickRate(),
     );
-    this.pulseRemainingMs =
-      (getTeslaShockWaveDurationTicks() / tickRate) * 1000;
+    this.pulse.start((getTeslaShockWaveDurationTicks() / tickRate) * 1000);
   }
 
   public override update(
@@ -42,19 +42,17 @@ export class TeslaRenderer extends BaseEntityRenderer {
     super.update(deltaMs, entity, presentation);
     if (!entity.alive) {
       this.pulseRingGraphic.clear();
-      this.pulseRemainingMs = 0;
+      this.pulse.reset();
       return;
     }
 
-    if (this.pulseRemainingMs > 0) {
-      this.pulseRemainingMs = Math.max(0, this.pulseRemainingMs - deltaMs);
-    }
+    this.pulse.advance(deltaMs);
 
     this.redrawPulseRing();
   }
 
   public override hasTransientAnimation(): boolean {
-    return this.pulseRemainingMs > 0.001;
+    return this.pulse.remainingMs > 0.001;
   }
 
   public override destroy(): void {
@@ -115,7 +113,7 @@ export class TeslaRenderer extends BaseEntityRenderer {
 
   private redrawPulseRing(): void {
     this.pulseRingGraphic.clear();
-    if (this.pulseRemainingMs <= 0) {
+    if (this.pulse.remainingMs <= 0) {
       return;
     }
 
@@ -125,7 +123,7 @@ export class TeslaRenderer extends BaseEntityRenderer {
         Math.max(1, this.pixiRenderer.getEffectiveSimulationTickRate())) *
         1000,
     );
-    const progress = 1 - this.pulseRemainingMs / pulseDurationMs;
+    const progress = 1 - this.pulse.remainingMs / pulseDurationMs;
     const radius =
       PULSE_START_RADIUS + (TESLA_SHOCK_RADIUS - PULSE_START_RADIUS) * progress;
     this.pulseRingGraphic

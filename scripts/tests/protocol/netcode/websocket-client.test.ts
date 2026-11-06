@@ -6,7 +6,10 @@ import {
   makePlayerSnapshot,
 } from "@tests/helpers/snapshotFixtures.ts";
 import { FakeWebSocket } from "@tests/helpers/fakeNetwork.ts";
-import { parseClientToServerMessage } from "@shared/net/protocol.ts";
+import {
+  encodeServerToClientMessage,
+  parseClientToServerMessage,
+} from "@shared/net/protocol.ts";
 
 function decodeSentPacket(packet: string | Uint8Array): unknown {
   return parseClientToServerMessage(packet);
@@ -192,4 +195,63 @@ describe("websocket client", () => {
     expect(metrics.inbound.enabled).toBe(false);
     expect(socket.sent.length).toBeGreaterThan(0);
   });
+});
+
+test("events from a replaced connection cannot affect the current session", () => {
+  const previous = globalThis.WebSocket;
+  FakeWebSocket.instances.length = 0;
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  try {
+    const client = new WsClient();
+    let opens = 0;
+    let snapshots = 0;
+    let errors = 0;
+    let closes = 0;
+    client.onOpen(() => opens++);
+    client.onSnapshot(() => snapshots++);
+    client.onError(() => errors++);
+    client.onClose(() => closes++);
+    client.connect("ws://old");
+    const old = FakeWebSocket.instances[0]!;
+    client.connect("ws://new");
+    const current = FakeWebSocket.instances[1]!;
+    old.emitOpen();
+    old.emitError();
+    old.emitMessage(
+      encodeServerToClientMessage({
+        t: "snapshot",
+        snapshot: makeSnapshot(1, [makePlayerSnapshot(1, 0, 0)]),
+      }),
+    );
+    old.close();
+    expect([opens, snapshots, errors, closes]).toEqual([0, 0, 0, 0]);
+    expect(current.sent).toHaveLength(0);
+    current.emitOpen();
+    expect(opens).toBe(1);
+    expect(client.socket).toBe(current as unknown as WebSocket);
+    expect(current.sent).toHaveLength(1);
+    client.disconnect();
+  } finally {
+    globalThis.WebSocket = previous;
+  }
+});
+
+test("preview hello omits the player name so MessagePack does not encode an invalid null", () => {
+  const previous = globalThis.WebSocket;
+  FakeWebSocket.instances.length = 0;
+  globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+  try {
+    const client = new WsClient();
+    client.connect("ws://preview", { preview: true });
+    const socket = FakeWebSocket.instances[0]!;
+    socket.emitOpen();
+    expect(parseClientToServerMessage(socket.sent[0]!)).toEqual({
+      t: "hello",
+      compatHash: COMPAT_HASH,
+      preview: true,
+    });
+    client.disconnect();
+  } finally {
+    globalThis.WebSocket = previous;
+  }
 });

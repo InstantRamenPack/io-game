@@ -13,7 +13,9 @@ type HeldAttackControllerOptions = {
 };
 
 export class HeldAttackController {
-  private holdAttackCooldownUntilMs = 0;
+  private state: { kind: "ready" } | { kind: "cooldown"; untilMs: number } = {
+    kind: "ready",
+  };
   private readonly tickRate: () => number;
 
   constructor(options: HeldAttackControllerOptions) {
@@ -21,15 +23,16 @@ export class HeldAttackController {
   }
 
   public reset(): void {
-    this.holdAttackCooldownUntilMs = 0;
+    this.state = { kind: "ready" };
   }
 
   public canSendHeldAttack(
     nowMs: number,
     activeWeapon: LocalWeaponState,
   ): boolean {
-    if (nowMs < this.holdAttackCooldownUntilMs) {
-      return false;
+    if (this.state.kind === "cooldown") {
+      if (nowMs < this.state.untilMs) return false;
+      this.state = { kind: "ready" };
     }
     return this.canLikelyExecuteAttack(activeWeapon);
   }
@@ -64,6 +67,9 @@ export class HeldAttackController {
 
     const cooldownDurationMs =
       (weaponContent.cooldownTicks * 1000) / this.tickRate();
-    this.holdAttackCooldownUntilMs = nowMs + Math.max(1, cooldownDurationMs);
+    this.state = {
+      kind: "cooldown",
+      untilMs: nowMs + Math.max(1, cooldownDurationMs),
+    };
   }
 }

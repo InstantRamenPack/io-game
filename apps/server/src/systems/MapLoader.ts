@@ -307,7 +307,7 @@ export function trySpawnWaveSevenExtractionThanos(
   if (nightCycle !== getExtractionLegendaryBossUnlockNightCycle()) {
     return;
   }
-  if (world.waveSevenExtractionThanosSpawned) {
+  if (world.waveSevenExtractionBossState === "spawned") {
     return;
   }
   const layout = world.proceduralLayout;
@@ -323,7 +323,7 @@ export function trySpawnWaveSevenExtractionThanos(
     },
     "wave",
   );
-  world.waveSevenExtractionThanosSpawned = true;
+  world.waveSevenExtractionBossState = "spawned";
 }
 
 const LAYOUT_ENEMY_OCCUPANCY_RADIUS = worldgenConfig.tileSize * 8;

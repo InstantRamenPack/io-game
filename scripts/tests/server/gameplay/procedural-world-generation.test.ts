@@ -1028,8 +1028,7 @@ describe("procedural survival extraction world", () => {
       "structure:brazier",
       "structure:barrel",
       "structure:bone_pile",
-      "structure:gold_pile",
-      "structure:golden_statue",
+      "structure:sarcophagus",
       "structure:weapon_rack",
       "structure:boss_throne",
     ]) {
@@ -1041,6 +1040,8 @@ describe("procedural survival extraction world", () => {
 
     // The single boss room yields exactly one throne.
     expect(decorCounts.get("structure:boss_throne")).toBe(1);
+    expect(decorCounts.get("structure:gold_pile") ?? 0).toBe(0);
+    expect(decorCounts.get("structure:golden_statue") ?? 0).toBe(0);
   });
 
   test("dungeon crates use authored room pools and keep crate volume near target", () => {

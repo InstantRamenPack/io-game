@@ -1,3 +1,4 @@
+import { getLobbyPhase } from "@shared/net/lobbyState.ts";
 import type { AppElements } from "@client/app/AppElements.ts";
 import type { GameClient } from "@client/client/GameClient.ts";
 import type { LobbyStateMessage } from "@shared/net/protocol.ts";
@@ -69,7 +70,8 @@ export function createLobbyHudController({
       return;
     }
     const state = gameClient.getLobbyState() ?? lastState;
-    if (!state || !state.inLobby) {
+    const phase = getLobbyPhase(state);
+    if (!state || phase.kind === "playground") {
       root.hidden = !isVisible || sectorFeedVisible;
       statusEl.textContent = "No lobby code selected";
       metaEl.textContent = "";
@@ -95,15 +97,12 @@ export function createLobbyHudController({
       state.createdAtMs === undefined
         ? 0
         : Math.max(0, Math.floor((nowMs - state.createdAtMs) / 1000));
-    const inStartedMatch =
-      state.startedAtMs !== null && state.startedAtMs !== undefined;
-
-    if (inStartedMatch) {
+    if (phase.kind === "running") {
       root.hidden = true;
       if (matchCoreHud) {
         const elapsedSeconds = Math.max(
           0,
-          Math.floor((nowMs - (state.startedAtMs ?? nowMs)) / 1000),
+          Math.floor((nowMs - phase.startedAtMs) / 1000),
         );
         matchCoreHud.textContent = `CORE | ${
           state.lobbyCode ?? "UNKNOWN"
@@ -122,15 +121,10 @@ export function createLobbyHudController({
       state.playerCount === 1
         ? "Ready when you click Start"
         : "Waiting for 2 players";
-    if (state.startedAtMs !== null && state.startedAtMs !== undefined) {
-      countdownText = "Game started";
-    } else if (
-      state.countdownEndsAtMs !== null &&
-      state.countdownEndsAtMs !== undefined
-    ) {
+    if (phase.kind === "countdown") {
       const countdownSeconds = Math.max(
         0,
-        Math.ceil((state.countdownEndsAtMs - nowMs) / 1000),
+        Math.ceil((phase.endsAtMs - nowMs) / 1000),
       );
       countdownText = `Starting in ${countdownSeconds}s`;
     }
@@ -143,10 +137,7 @@ export function createLobbyHudController({
     leaveBtn.hidden = false;
     startBtn.hidden = !state.isHost;
     startBtn.disabled =
-      !state.isHost ||
-      state.playerCount < 1 ||
-      (state.countdownEndsAtMs !== null &&
-        state.countdownEndsAtMs !== undefined);
+      !state.isHost || state.playerCount < 1 || phase.kind === "countdown";
     leaveBtn.disabled = false;
   };
 
@@ -181,7 +172,8 @@ export function createLobbyHudController({
 
   gameClient.onLobbyStateUpdated((state) => {
     serverTimeOffsetMs = state.serverNowMs - Date.now();
-    const startedAtMs = state.startedAtMs ?? null;
+    const phase = getLobbyPhase(state);
+    const startedAtMs = phase.kind === "running" ? phase.startedAtMs : null;
     if (startedAtMs !== null && startedAtMs !== lastStartedAtMs) {
       showGameStartPrompt();
     }

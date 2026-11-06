@@ -5,7 +5,6 @@ export class PixiViewportController {
   private cameraPivotY = 0;
   private cameraTargetX = 0;
   private cameraTargetY = 0;
-  private cameraInitialized = false;
   private lastCameraDeltaX = 0;
   private lastCameraDeltaY = 0;
   private cameraSnapCount = 0;
@@ -32,10 +31,9 @@ export class PixiViewportController {
     this.cameraTargetX = x;
     this.cameraTargetY = y;
 
-    if (!this.cameraInitialized) {
+    if (this.cameraMode === "uninitialized") {
       this.cameraPivotX = x;
       this.cameraPivotY = y;
-      this.cameraInitialized = true;
       this.cameraMode = "snap";
     }
   }
@@ -46,7 +44,6 @@ export class PixiViewportController {
   }
 
   public reset(): void {
-    this.cameraInitialized = false;
     this.swimOffsetX = 0;
     this.swimOffsetY = 0;
     this.lastCameraDeltaX = 0;
@@ -57,7 +54,7 @@ export class PixiViewportController {
   }
 
   public update(app: Application, worldRoot: Container): void {
-    if (!this.cameraInitialized) {
+    if (this.cameraMode === "uninitialized") {
       return;
     }
 

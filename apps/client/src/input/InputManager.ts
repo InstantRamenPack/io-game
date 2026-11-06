@@ -29,7 +29,9 @@ const MOVE_INTENT_BY_KEY: Partial<Record<string, MoveIntentKey>> = {
 export class InputManager {
   public commandSequence = 1;
 
-  private holdFireTarget?: AttackTarget;
+  private fireInput:
+    | { kind: "released" }
+    | { kind: "held"; target: AttackTarget } = { kind: "released" };
   private readonly pressedKeys = new Set<string>();
   private readonly moveIntentListeners: MoveIntentListener[] = [];
   private movementSuppressed = false;
@@ -75,7 +77,7 @@ export class InputManager {
 
     targetElement.addEventListener("blur", () => {
       this.releaseAllMovement();
-      this.holdFireTarget = undefined;
+      this.fireInput = { kind: "released" };
     });
   }
 
@@ -88,21 +90,23 @@ export class InputManager {
   }
 
   public startHoldFire(x: number, y: number): void {
-    this.holdFireTarget = { x, y };
+    this.fireInput = { kind: "held", target: { x, y } };
   }
 
   public updateHoldFireTarget(x: number, y: number): void {
-    if (this.holdFireTarget) {
-      this.holdFireTarget = { x, y };
+    if (this.fireInput.kind === "held") {
+      this.fireInput = { kind: "held", target: { x, y } };
     }
   }
 
   public stopHoldFire(): void {
-    this.holdFireTarget = undefined;
+    this.fireInput = { kind: "released" };
   }
 
   public getHoldFireTarget(): AttackTarget | undefined {
-    return this.holdFireTarget ? { ...this.holdFireTarget } : undefined;
+    return this.fireInput.kind === "held"
+      ? { ...this.fireInput.target }
+      : undefined;
   }
 
   public setMovementSuppressed(suppressed: boolean): void {

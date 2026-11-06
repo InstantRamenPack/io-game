@@ -30,7 +30,15 @@ type ConnectOptions = {
  * Wraps a browser socket with the shared message parsing helpers.
  */
 export class WsClient {
-  public socket?: WebSocket;
+  private state:
+    | { kind: "disconnected" }
+    | { kind: "connecting" | "open"; socket: WebSocket } = {
+    kind: "disconnected",
+  };
+
+  public get socket(): WebSocket | undefined {
+    return this.state.kind === "disconnected" ? undefined : this.state.socket;
+  }
 
   private snapshotHandlers: Array<(snapshot: WorldSnapshot) => void> = [];
   private welcomeHandlers: Array<(entityId: number, worldId?: string) => void> =
@@ -59,14 +67,16 @@ export class WsClient {
 
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
-    this.socket = socket;
+    this.state = { kind: "connecting", socket };
 
     socket.addEventListener("open", () => {
+      if (this.socket !== socket) return;
+      this.state = { kind: "open", socket };
       this.sendRaw(
         encodeClientToServerMessage({
           t: "hello",
           compatHash,
-          playerName,
+          ...(playerName === undefined ? {} : { playerName }),
           ...(preview === undefined ? {} : { preview }),
         }),
         { bypassSimulation: true },
@@ -80,26 +90,28 @@ export class WsClient {
       if (this.socket !== socket) {
         return;
       }
-      this.socket = undefined;
+      this.state = { kind: "disconnected" };
       for (const closeHandler of this.closeHandlers) {
         closeHandler();
       }
     });
 
     socket.addEventListener("error", () => {
+      if (this.socket !== socket) return;
       for (const errorHandler of this.errorHandlers) {
         errorHandler("socket_error");
       }
     });
 
     socket.addEventListener("message", (messageEvent) => {
+      if (this.socket !== socket) return;
       const payload =
         messageEvent.data instanceof ArrayBuffer
           ? new Uint8Array(messageEvent.data)
           : String(messageEvent.data);
-      this.inboundNetworkSimulator.deliver(payload, (raw) =>
-        this.handleRawServerMessage(raw),
-      );
+      this.inboundNetworkSimulator.deliver(payload, (raw) => {
+        if (this.socket === socket) this.handleRawServerMessage(raw);
+      });
     });
   }
 
@@ -236,7 +248,7 @@ export class WsClient {
       return;
     }
     const socket = this.socket;
-    this.socket = undefined;
+    this.state = { kind: "disconnected" };
     if (
       socket.readyState === WebSocket.OPEN ||
       socket.readyState === WebSocket.CONNECTING

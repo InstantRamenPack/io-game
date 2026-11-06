@@ -4,7 +4,6 @@ import { Player } from "@server/entities/Player.ts";
 import type {
   ExtractionLockedReason,
   ExtractionSnapshot,
-  ExtractionStage,
 } from "@shared/net/snapshots.ts";
 import { extractionConfig } from "@shared/config/gameplayConfig.ts";
 import { scaleAuthoredSimulationTicks } from "@shared/config/simulationTicks.ts";
@@ -13,13 +12,15 @@ export const HELIPAD_X = extractionConfig.fallbackHelipad.x;
 export const HELIPAD_Y = extractionConfig.fallbackHelipad.y;
 export const HELIPAD_RADIUS = extractionConfig.fallbackHelipad.radius;
 
+type ExtractionState =
+  | { kind: "active" }
+  | { kind: "locked"; reason: ExtractionLockedReason }
+  | { kind: "boarding"; elapsedTicks: number }
+  | { kind: "complete"; elapsedTicks: number };
+
 export class ExtractionSystem {
-  private stage: ExtractionStage = "active";
-  private lockedReason: ExtractionLockedReason | undefined;
-  private boardElapsedTicks = 0;
-  private chopperElapsedTicks = 0;
+  private state: ExtractionState = { kind: "active" };
   private boardTimerGoalTicks = 0;
-  private completed = false;
 
   private cachedPlayersOnPad = 0;
   private cachedTotalAlivePlayers = 0;
@@ -29,11 +30,11 @@ export class ExtractionSystem {
   constructor(_waveSystem?: unknown) {}
 
   public isComplete(): boolean {
-    return this.completed;
+    return this.state.kind === "complete";
   }
 
   public update(world: World): void {
-    if (this.completed) {
+    if (this.state.kind === "complete") {
       return;
     }
     this.boardTimerGoalTicks = scaleAuthoredSimulationTicks(
@@ -89,61 +90,48 @@ export class ExtractionSystem {
       world.infrastructureSystem &&
       !world.infrastructureSystem.isCommsActive()
     ) {
-      this.stage = "locked";
-      this.lockedReason = "comms_offline";
-      this.boardElapsedTicks = 0;
-      this.chopperElapsedTicks = 0;
+      this.state = { kind: "locked", reason: "comms_offline" };
       return;
     }
 
-    this.lockedReason = undefined;
     const allOnPad = totalAlivePlayers > 0 && playersOnPad >= totalAlivePlayers;
 
-    switch (this.stage) {
+    switch (this.state.kind) {
       case "locked":
-        this.stage = "active";
+        this.state = { kind: "active" };
         break;
-
       case "active":
-        if (allOnPad) {
-          this.stage = "board_timer";
-          this.boardElapsedTicks = 0;
-        }
+        if (allOnPad) this.state = { kind: "boarding", elapsedTicks: 0 };
         break;
-
-      case "board_timer":
+      case "boarding": {
         if (!allOnPad) {
-          this.stage = "active";
-          this.boardElapsedTicks = 0;
+          this.state = { kind: "active" };
           break;
         }
-        this.boardElapsedTicks = Math.min(
-          this.boardElapsedTicks + simStep,
+        const elapsedTicks = Math.min(
+          this.state.elapsedTicks + simStep,
           this.boardTimerGoalTicks,
         );
-        if (this.boardElapsedTicks >= this.boardTimerGoalTicks) {
-          this.stage = "complete";
-          this.completed = true;
-        }
+        this.state =
+          elapsedTicks >= this.boardTimerGoalTicks
+            ? { kind: "complete", elapsedTicks }
+            : { kind: "boarding", elapsedTicks };
         break;
-
-      case "chopper_incoming":
-        this.stage = "complete";
-        this.completed = true;
-        break;
-
-      case "complete":
-        break;
+      }
     }
   }
 
   public toSnapshot(): ExtractionSnapshot {
     return {
-      stage: this.stage,
-      lockedReason: this.lockedReason,
-      boardElapsedTicks: Math.round(this.boardElapsedTicks),
+      stage: this.state.kind === "boarding" ? "board_timer" : this.state.kind,
+      lockedReason:
+        this.state.kind === "locked" ? this.state.reason : undefined,
+      boardElapsedTicks:
+        this.state.kind === "boarding" || this.state.kind === "complete"
+          ? Math.round(this.state.elapsedTicks)
+          : 0,
       boardTimerGoalTicks: this.boardTimerGoalTicks,
-      chopperElapsedTicks: Math.round(this.chopperElapsedTicks),
+      chopperElapsedTicks: 0,
       playersOnPad: this.cachedPlayersOnPad,
       totalAlivePlayers: this.cachedTotalAlivePlayers,
       enemiesInRadius: this.cachedEnemiesInRadius,

@@ -1,72 +1,58 @@
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
-import type * as PIXI from "pixi.js";
-
-const FILL_COLOR = 0x3b3b42;
-const FLAME_OUTER = 0xe2531a;
-const FLAME_MID = 0xff9a2e;
-const FLAME_CORE = 0xffe26a;
+import { CRYPT } from "@client/render/dungeon/DungeonArt.ts";
+import type { Graphics } from "pixi.js";
 
 export class BrazierRenderer extends BaseEntityRenderer {
-  protected getFillColor(_entity: ClientEntity): number {
-    return FILL_COLOR;
+  protected getFillColor(): number {
+    return CRYPT.wall;
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: Graphics,
     entity: ClientEntity,
-    fillColor: number,
+    fill: number,
     alpha: number,
     lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const rect = entity.hitboxes[0];
-    if (!rect) {
-      return;
+    g.clear();
+    const r = entity.hitboxes[0];
+    if (!r) return;
+    const { offsetX: x, offsetY: y } = r;
+    const radius = Math.min(r.width, r.height) / 2;
+    // Broad, faint, world-anchored pools of light; the iron bowl remains the
+    // collision footprint. Embers are seen from above rather than as a flame.
+    for (const [scale, opacity] of [
+      [4.8, 0.025],
+      [3.6, 0.035],
+      [2.5, 0.05],
+      [1.6, 0.09],
+    ]) {
+      g.circle(x, y, radius * scale!).fill({
+        color: CRYPT.ember,
+        alpha: alpha * opacity!,
+      });
     }
-
-    const cx = rect.offsetX;
-    const cy = rect.offsetY;
-    const radius = Math.min(rect.width, rect.height) / 2;
-    graphics
-      .circle(cx, cy, radius * 0.92)
-      .fill({ color: 0xff8a3a, alpha: alpha * 0.16 });
-    graphics
-      .circle(cx, cy + radius * 0.2, radius * 0.7)
-      .fill({ color: fillColor, alpha })
-      .stroke({ width: 2, color: 0x202024, alpha: lineAlpha });
-    graphics
-      .ellipse(cx, cy + radius * 0.16, radius * 0.62, radius * 0.32)
-      .fill({ color: 0x232327, alpha });
-    graphics
-      .poly([
-        cx - radius * 0.42,
-        cy + radius * 0.12,
-        cx,
-        cy - radius * 0.95,
-        cx + radius * 0.42,
-        cy + radius * 0.12,
-      ])
-      .fill({ color: FLAME_OUTER, alpha });
-    graphics
-      .poly([
-        cx - radius * 0.26,
-        cy + radius * 0.04,
-        cx,
-        cy - radius * 0.62,
-        cx + radius * 0.26,
-        cy + radius * 0.04,
-      ])
-      .fill({ color: FLAME_MID, alpha });
-    graphics
-      .poly([
-        cx - radius * 0.12,
-        cy,
-        cx,
-        cy - radius * 0.34,
-        cx + radius * 0.12,
-        cy,
-      ])
-      .fill({ color: FLAME_CORE, alpha });
+    g.circle(x, y, radius)
+      .fill({ color: fill, alpha })
+      .stroke({ width: 2, color: CRYPT.outline, alpha: lineAlpha });
+    g.circle(x, y, radius * 0.78)
+      .fill({ color: 0x442f26, alpha })
+      .stroke({ width: 2, color: CRYPT.bronze, alpha: lineAlpha });
+    for (let i = 0; i < 10; i++) {
+      const angle = i * 2.4;
+      const distance = radius * (i % 3 === 0 ? 0.25 : 0.53);
+      g.circle(
+        x + Math.cos(angle) * distance,
+        y + Math.sin(angle) * distance,
+        radius * 0.16,
+      ).fill({ color: i % 3 === 0 ? 0xffdc86 : 0xe9813c, alpha });
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2;
+      g.moveTo(x + Math.cos(a) * radius * 0.72, y + Math.sin(a) * radius * 0.72)
+        .lineTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius)
+        .stroke({ width: 4, color: CRYPT.outline, alpha: lineAlpha });
+    }
   }
 }

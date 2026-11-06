@@ -27,8 +27,11 @@ export class TargetEntityGoal<
   private readonly requireLineOfSight: boolean;
   private cachedResolutionTick = -1;
   private cachedTarget: Entity | null = null;
-  private hiddenTargetId: number | undefined;
-  private hiddenTargetSinceTick: number | undefined;
+  private visibility:
+    | { kind: "visible" }
+    | { kind: "hidden"; targetId: number; sinceTick: number } = {
+    kind: "visible",
+  };
 
   /**
    * Creates a target-acquisition goal for live entities of the requested class.
@@ -162,21 +165,30 @@ export class TargetEntityGoal<
       return true;
     }
 
-    if (this.hiddenTargetId !== target.id) {
-      this.hiddenTargetId = target.id;
-      this.hiddenTargetSinceTick = ctx.world.tick;
+    if (
+      this.visibility.kind !== "hidden" ||
+      this.visibility.targetId !== target.id
+    ) {
+      this.visibility = {
+        kind: "hidden",
+        targetId: target.id,
+        sinceTick: ctx.world.tick,
+      };
     }
 
-    const hiddenSinceTick = this.hiddenTargetSinceTick ?? ctx.world.tick;
+    const hiddenSinceTick = this.visibility.sinceTick;
     const hiddenTicks = ctx.world.tick - hiddenSinceTick + 1;
     return hiddenTicks < HIDDEN_TARGET_AGGRO_GRACE_TICKS;
   }
 
   private clearHiddenTarget(targetId?: number): void {
-    if (targetId !== undefined && this.hiddenTargetId !== targetId) {
+    if (
+      targetId !== undefined &&
+      (this.visibility.kind !== "hidden" ||
+        this.visibility.targetId !== targetId)
+    ) {
       return;
     }
-    this.hiddenTargetId = undefined;
-    this.hiddenTargetSinceTick = undefined;
+    this.visibility = { kind: "visible" };
   }
 }

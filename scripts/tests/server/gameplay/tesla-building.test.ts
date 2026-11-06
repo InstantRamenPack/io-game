@@ -61,6 +61,8 @@ describe("tesla building", () => {
 
     const enemy = spawnEnemy(runtime, "shoota", tesla.x + 20, tesla.y) as Enemy;
     const startingHp = enemy.hp;
+    const expectedHp =
+      startingHp - TESLA_SHOCK_DAMAGE * enemy.getDamageReductionMultiplier();
     const maxTicksBeforeHit = Math.ceil(
       TESLA_SHOCK_RADIUS / TESLA_WAVE_SPEED_PX_PER_TICK,
     );
@@ -75,7 +77,7 @@ describe("tesla building", () => {
     }
 
     expect(ticksUntilHit).toBeGreaterThan(1);
-    expect(enemy.hp).toBe(startingHp - TESLA_SHOCK_DAMAGE);
+    expect(enemy.hp).toBeCloseTo(expectedHp);
     const stunnedEffect = enemy.activeEffects.find(
       (effect) => effect.typeId === stunnedEffectTypeId,
     );
@@ -84,7 +86,7 @@ describe("tesla building", () => {
 
     tick(runtime, 1);
 
-    expect(enemy.hp).toBe(startingHp - TESLA_SHOCK_DAMAGE);
+    expect(enemy.hp).toBeCloseTo(expectedHp);
   });
 
   test("tesla emits a tesla_shock event when a shock wave starts", () => {

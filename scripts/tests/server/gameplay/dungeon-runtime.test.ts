@@ -100,7 +100,8 @@ describe("dungeon runtime mechanics", () => {
 
     thanos.applyDamage(
       runtime.world,
-      thanos.maxHp,
+      // Lethal damage accounts for randomized spawn armor.
+      thanos.maxHp / thanos.getDamageReductionMultiplier() + 1,
       playerDamageSourceId(runtime),
     );
 
@@ -121,7 +122,7 @@ describe("dungeon runtime mechanics", () => {
 
     wither.applyDamage(
       runtime.world,
-      wither.maxHp,
+      wither.maxHp / wither.getDamageReductionMultiplier() + 1,
       playerDamageSourceId(runtime),
     );
 

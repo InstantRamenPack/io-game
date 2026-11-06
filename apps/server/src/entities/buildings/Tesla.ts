@@ -20,7 +20,9 @@ export class Tesla extends Building {
   private readonly waveTriggerDistanceByEnemyId = new Map<number, number>();
   private readonly touchingEnemyIds = new Set<number>();
   private readonly enemyQueryBuffer: Entity[] = [];
-  private waveStartTick: number | null = null;
+  private shockState:
+    | { kind: "idle" }
+    | { kind: "expanding"; startTick: number } = { kind: "idle" };
 
   constructor(id: number, tier = 1, ownerId?: number) {
     super(id, tier, ownerId);
@@ -46,11 +48,11 @@ export class Tesla extends Building {
       (enemyId) => !this.shockedEnemyIds.has(enemyId),
     );
 
-    if (this.waveStartTick === null && hasNewContact) {
+    if (this.shockState.kind === "idle" && hasNewContact) {
       this.beginShockWave(world, touchingEnemyIds);
     }
 
-    if (this.waveStartTick !== null) {
+    if (this.shockState.kind === "expanding") {
       this.advanceShockWave(world, touchingEnemyIds);
     } else {
       this.releaseEnemiesNoLongerTouching(touchingEnemyIds);
@@ -86,7 +88,7 @@ export class Tesla extends Building {
   }
 
   private beginShockWave(world: World, touchingEnemyIds: Set<number>): void {
-    this.waveStartTick = world.tick;
+    this.shockState = { kind: "expanding", startTick: world.tick };
     this.waveHitEnemyIds.clear();
     this.waveTriggerDistanceByEnemyId.clear();
     for (const enemyId of touchingEnemyIds) {
@@ -113,11 +115,11 @@ export class Tesla extends Building {
   }
 
   private advanceShockWave(world: World, touchingEnemyIds: Set<number>): void {
-    if (this.waveStartTick === null) {
+    if (this.shockState.kind === "idle") {
       return;
     }
 
-    const elapsedTicks = world.tick - this.waveStartTick;
+    const elapsedTicks = world.tick - this.shockState.startTick;
     const waveRadius = Math.min(
       TESLA_SHOCK_RADIUS,
       elapsedTicks * TESLA_WAVE_SPEED_PX_PER_TICK,
@@ -162,7 +164,7 @@ export class Tesla extends Building {
   }
 
   private finishShockWave(touchingEnemyIds: Set<number>): void {
-    this.waveStartTick = null;
+    this.shockState = { kind: "idle" };
     this.waveHitEnemyIds.clear();
     this.waveTriggerDistanceByEnemyId.clear();
     this.shockedEnemyIds.clear();

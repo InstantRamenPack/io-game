@@ -1,82 +1,53 @@
 import type { ClientEntity } from "@client/net/ClientEntity.ts";
 import { BaseEntityRenderer } from "@client/render/entity/BaseEntityRenderer.ts";
-import type * as PIXI from "pixi.js";
-
-const GOLD = 0xffcf3f;
-const GOLD_DARK = 0xc99421;
-const CUSHION = 0x8e1f24;
-const BONE = 0xe7e2cf;
-const BONE_DARK = 0xbab48f;
+import {
+  CRYPT,
+  chamferedRect,
+  drawCryptSeal,
+} from "@client/render/dungeon/DungeonArt.ts";
+import type { Graphics } from "pixi.js";
 
 export class BossThroneRenderer extends BaseEntityRenderer {
-  protected getFillColor(_entity: ClientEntity): number {
-    return 0x4a4a55;
+  protected getFillColor(): number {
+    return CRYPT.cap;
   }
 
   protected drawEntityShape(
-    graphics: PIXI.Graphics,
+    g: Graphics,
     entity: ClientEntity,
-    _fillColor: number,
+    fill: number,
     alpha: number,
     lineAlpha = 1,
   ): void {
-    graphics.clear();
-    const rect = entity.hitboxes[0];
-    if (!rect) {
-      return;
+    g.clear();
+    const r = entity.hitboxes[0];
+    if (!r) return;
+    const x = r.offsetX - r.width / 2,
+      y = r.offsetY - r.height / 2;
+    const w = r.width,
+      h = r.height;
+    // Plan view: a seat, the narrow top of a backrest, and two armrest tops.
+    chamferedRect(g, x, y, w, h, 10)
+      .fill({ color: CRYPT.wall, alpha })
+      .stroke({ width: 2, color: CRYPT.outline, alpha: lineAlpha });
+    chamferedRect(g, x + w * 0.22, y + h * 0.23, w * 0.56, h * 0.66, 5)
+      .fill({ color: CRYPT.cloth, alpha })
+      .stroke({ width: 2, color: 0x412e35, alpha: lineAlpha });
+    g.moveTo(x + w * 0.28, y + h * 0.78)
+      .lineTo(x + w * 0.72, y + h * 0.78)
+      .stroke({ width: 1, color: 0x98636a, alpha: alpha * 0.5 });
+    for (const side of [0.04, 0.78]) {
+      chamferedRect(g, x + w * side, y + 5, w * 0.18, h - 10, 4)
+        .fill({ color: fill, alpha })
+        .stroke({ width: 1.5, color: CRYPT.edge, alpha: lineAlpha });
+      g.rect(x + w * (side + 0.05), y + h * 0.65, w * 0.08, 4).fill({
+        color: CRYPT.bronze,
+        alpha,
+      });
     }
-
-    const x = rect.offsetX - rect.width / 2;
-    const y = rect.offsetY - rect.height / 2;
-    const cx = rect.offsetX;
-    const w = rect.width;
-    const h = rect.height;
-    graphics
-      .roundRect(x + w * 0.16, y + h * 0.08, w * 0.68, h * 0.78, 6)
-      .fill({ color: 0x3a3a44, alpha })
-      .stroke({ width: 2, color: 0x202026, alpha: lineAlpha });
-    for (const sign of [-1, 1]) {
-      graphics
-        .roundRect(
-          cx + sign * w * 0.4 - w * 0.08,
-          y + h * 0.18,
-          w * 0.16,
-          h * 0.74,
-          5,
-        )
-        .fill({ color: 0x4a4a55, alpha })
-        .stroke({ width: 2, color: 0x202026, alpha: lineAlpha });
-      graphics
-        .poly([
-          cx + sign * w * 0.4 - w * 0.05,
-          y + h * 0.18,
-          cx + sign * w * 0.4,
-          y + h * 0.02,
-          cx + sign * w * 0.4 + w * 0.05,
-          y + h * 0.18,
-        ])
-        .fill({ color: GOLD_DARK, alpha });
-    }
-    graphics
-      .roundRect(x + w * 0.24, y + h * 0.3, w * 0.52, h * 0.4, 5)
-      .fill({ color: CUSHION, alpha })
-      .stroke({ width: 1.5, color: 0x5a1014, alpha: lineAlpha });
-    graphics
-      .roundRect(x + w * 0.2, y + h * 0.66, w * 0.6, h * 0.2, 4)
-      .fill({ color: CUSHION, alpha });
-    graphics
-      .rect(x + w * 0.24, y + h * 0.12, w * 0.52, 4)
-      .fill({ color: GOLD, alpha });
-    const skullR = w * 0.07;
-    graphics
-      .circle(cx, y + h * 0.2, skullR)
-      .fill({ color: BONE, alpha })
-      .stroke({ width: 1, color: BONE_DARK, alpha: lineAlpha });
-    graphics
-      .circle(cx - skullR * 0.4, y + h * 0.2, skullR * 0.25)
-      .fill({ color: 0x26201c, alpha });
-    graphics
-      .circle(cx + skullR * 0.4, y + h * 0.2, skullR * 0.25)
-      .fill({ color: 0x26201c, alpha });
+    chamferedRect(g, x + w * 0.22, y + 3, w * 0.56, h * 0.17, 4)
+      .fill({ color: fill, alpha })
+      .stroke({ width: 1, color: CRYPT.edge, alpha: lineAlpha });
+    drawCryptSeal(g, r.offsetX, y + h * 0.115, 6, CRYPT.bronze, alpha);
   }
 }

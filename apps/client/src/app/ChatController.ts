@@ -129,17 +129,18 @@ export function createChatController({
     };
   }
 
-  let isOpen = false;
+  let state:
+    | { kind: "closed" }
+    | { kind: "open"; releaseSuppression: () => void } = { kind: "closed" };
   const lines: ChatLine[] = [];
   const history: string[] = [];
   let historyIndex = 0;
   let historyDraft = "";
   let suggestions: ChatSuggestion[] = [];
   let selectedSuggestionIndex = 0;
-  let releaseChatSuppression: (() => void) | undefined;
 
   const ensureOpenStateMatchesVisibility = (): void => {
-    if (!isOpen) {
+    if (state.kind === "closed") {
       return;
     }
     if (root.hidden || !root.isConnected) {
@@ -163,15 +164,17 @@ export function createChatController({
   };
 
   const openChat = (seedText = ""): void => {
-    if (isOpen) {
+    if (state.kind === "open") {
       return;
     }
-    isOpen = true;
+    state = {
+      kind: "open",
+      releaseSuppression: gameClient.acquireMovementSuppression("chat"),
+    };
     root.classList.add("is-open");
     input.value = seedText;
     historyIndex = history.length;
     historyDraft = "";
-    releaseChatSuppression ??= gameClient.acquireMovementSuppression("chat");
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
     updateSuggestions();
@@ -182,14 +185,14 @@ export function createChatController({
   };
 
   const closeChat = (): void => {
-    if (!isOpen) {
+    if (state.kind === "closed") {
       return;
     }
-    isOpen = false;
+    const previous = state;
+    state = { kind: "closed" };
     root.classList.remove("is-open");
     input.blur();
-    releaseChatSuppression?.();
-    releaseChatSuppression = undefined;
+    previous.releaseSuppression();
     suggestions = [];
     renderSuggestions();
     scheduleAllLines();
@@ -216,7 +219,7 @@ export function createChatController({
   const scheduleLine = (line: ChatLine, now = Date.now()): void => {
     clearLineTimers(line);
 
-    if (isOpen) {
+    if (state.kind === "open") {
       line.element.classList.remove("is-faded");
       return;
     }
@@ -301,7 +304,7 @@ export function createChatController({
 
   const renderSuggestions = (): void => {
     suggestionsEl.innerHTML = "";
-    suggestionsEl.hidden = suggestions.length === 0 || !isOpen;
+    suggestionsEl.hidden = suggestions.length === 0 || state.kind === "closed";
     if (suggestionsEl.hidden) {
       return;
     }
@@ -340,7 +343,7 @@ export function createChatController({
   });
 
   input.addEventListener("blur", () => {
-    if (!isOpen) {
+    if (state.kind === "closed") {
       return;
     }
     // If focus leaves chat input, always close so movement/input state stays in sync.
@@ -450,7 +453,7 @@ export function createChatController({
       openChat(seedText);
     },
     close: closeChat,
-    isOpen: () => isOpen,
+    isOpen: () => state.kind === "open",
   };
 }
 

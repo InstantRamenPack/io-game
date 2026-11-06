@@ -17,18 +17,25 @@ import { GameInstanceRuntime } from "@server/server/matchmaking/GameInstanceRunt
 import { LobbyStateCache } from "@server/server/matchmaking/LobbyStateCache.ts";
 import { matchmakingConfig } from "@shared/config/gameplayConfig.ts";
 
+type MatchLobbyLifecycle =
+  | { kind: "waiting" }
+  | { kind: "countdown"; endsAtMs: number }
+  | { kind: "running"; startedAtMs: number; runtime: GameInstanceRuntime }
+  | {
+      kind: "completed";
+      startedAtMs: number;
+      completedAtMs: number;
+      runtime: GameInstanceRuntime;
+    };
+
 type MatchLobby = {
   code: string;
   seed: number;
   hostClientId: string | null;
   playerClientIds: Set<string>;
   createdAtMs: number;
-  countdownEndsAtMs: number | null;
-  startedAtMs: number | null;
-  gameCompletedAtMs: number | null;
-  gameFailedAtMs: number | null;
+  state: MatchLobbyLifecycle;
   scopedNetwork: ScopedWsServer;
-  runtime: GameInstanceRuntime | null;
 };
 
 /**
@@ -122,18 +129,25 @@ export class GameServer {
     const nowMs = Date.now();
     this.updateMatchLobbies(nowMs);
     for (const lobby of this.matchLobbyByCode.values()) {
-      if (lobby.runtime?.needsSimulation()) {
-        lobby.runtime.tick();
+      const runtime = this.getLobbyRuntime(lobby);
+      if (runtime?.needsSimulation()) {
+        runtime.tick();
       }
     }
 
     for (const lobby of this.matchLobbyByCode.values()) {
-      if (lobby.runtime?.isGameComplete() && lobby.gameCompletedAtMs === null) {
-        lobby.gameCompletedAtMs = nowMs;
+      if (
+        lobby.state.kind === "running" &&
+        lobby.state.runtime.isGameComplete()
+      ) {
+        lobby.state = {
+          ...lobby.state,
+          kind: "completed",
+          completedAtMs: nowMs,
+        };
         this.broadcastGameComplete(lobby, nowMs);
       }
-      if (lobby.runtime?.isGameFailed() && lobby.gameFailedAtMs === null) {
-        lobby.gameFailedAtMs = nowMs;
+      if (this.getLobbyRuntime(lobby)?.isGameFailed()) {
         this.broadcastGameFailed(lobby, nowMs);
       }
     }
@@ -425,7 +439,7 @@ export class GameServer {
       `${this.getPlayerDisplayName(clientId)} joined lobby ${lobby.code} (${lobby.playerClientIds.size}/${matchmakingConfig.maxPlayers}).`,
     );
 
-    if (lobby.startedAtMs !== null) {
+    if (lobby.state.kind === "running" || lobby.state.kind === "completed") {
       this.migrateClientToLobbyRuntime(clientId, lobby);
     } else {
       // While queued (pre-match), keep clients in playground/main lobby runtime.
@@ -471,16 +485,12 @@ export class GameServer {
 
     if (playerCount === 0) {
       this.matchLobbyByCode.delete(lobby.code);
-      lobby.runtime = null;
+      lobby.state = { kind: "waiting" };
       return;
     }
 
-    if (
-      lobby.startedAtMs === null &&
-      playerCount < 2 &&
-      lobby.countdownEndsAtMs
-    ) {
-      lobby.countdownEndsAtMs = null;
+    if (lobby.state.kind === "countdown" && playerCount < 2) {
+      lobby.state = { kind: "waiting" };
       this.broadcastLobbyMessage(
         lobby,
         `Lobby ${lobby.code} countdown cancelled. Need 2 players to start.`,
@@ -492,11 +502,7 @@ export class GameServer {
 
   private updateMatchLobbies(nowMs: number): void {
     for (const lobby of this.matchLobbyByCode.values()) {
-      if (
-        lobby.startedAtMs === null &&
-        lobby.countdownEndsAtMs !== null &&
-        nowMs >= lobby.countdownEndsAtMs
-      ) {
+      if (lobby.state.kind === "countdown" && nowMs >= lobby.state.endsAtMs) {
         this.startLobby(lobby, nowMs);
         continue;
       }
@@ -506,13 +512,16 @@ export class GameServer {
   }
 
   private maybeStartLobbyCountdown(lobby: MatchLobby, nowMs: number): void {
-    if (lobby.startedAtMs !== null || lobby.countdownEndsAtMs !== null) {
+    if (lobby.state.kind !== "waiting") {
       return;
     }
     if (lobby.playerClientIds.size < 2) {
       return;
     }
-    lobby.countdownEndsAtMs = nowMs + matchmakingConfig.startCountdownMs;
+    lobby.state = {
+      kind: "countdown",
+      endsAtMs: nowMs + matchmakingConfig.startCountdownMs,
+    };
     this.broadcastLobbyMessage(
       lobby,
       `Lobby ${lobby.code} reached 2 players. Game starts in 10 seconds.`,
@@ -528,7 +537,11 @@ export class GameServer {
     }
 
     const lobby = this.matchLobbyByCode.get(lobbyCode);
-    if (!lobby || lobby.startedAtMs !== null) {
+    if (
+      !lobby ||
+      lobby.state.kind === "running" ||
+      lobby.state.kind === "completed"
+    ) {
       this.sendLobbyState(clientId, true);
       return;
     }
@@ -543,9 +556,13 @@ export class GameServer {
   }
 
   private startLobby(lobby: MatchLobby, nowMs: number): void {
-    this.resetLobbyRuntime(lobby);
-    lobby.startedAtMs = nowMs;
-    lobby.countdownEndsAtMs = null;
+    lobby.state = {
+      kind: "running",
+      startedAtMs: nowMs,
+      runtime: new GameInstanceRuntime(this.gameConfig, lobby.scopedNetwork, {
+        worldSeed: lobby.seed,
+      }),
+    };
     for (const clientId of lobby.playerClientIds) {
       this.migrateClientToLobbyRuntime(clientId, lobby);
     }
@@ -574,12 +591,8 @@ export class GameServer {
       hostClientId: null,
       playerClientIds: new Set<string>(),
       createdAtMs: nowMs,
-      countdownEndsAtMs: null,
-      startedAtMs: null,
-      gameCompletedAtMs: null,
-      gameFailedAtMs: null,
+      state: { kind: "waiting" },
       scopedNetwork,
-      runtime: null,
     };
     this.matchLobbyByCode.set(code, lobby);
     return lobby;
@@ -587,8 +600,9 @@ export class GameServer {
 
   private broadcastGameComplete(lobby: MatchLobby, nowMs: number): void {
     const gameDurationMs =
-      lobby.startedAtMs !== null ? nowMs - lobby.startedAtMs : 0;
-    const wavesCompleted = lobby.runtime?.getWavesCompleted() ?? 0;
+      "startedAtMs" in lobby.state ? nowMs - lobby.state.startedAtMs : 0;
+    const wavesCompleted =
+      this.getLobbyRuntime(lobby)?.getWavesCompleted() ?? 0;
     const message: ServerToClientMessage = {
       t: "game_complete",
       gameDurationMs,
@@ -602,8 +616,9 @@ export class GameServer {
 
   private broadcastGameFailed(lobby: MatchLobby, nowMs: number): void {
     const gameDurationMs =
-      lobby.startedAtMs !== null ? nowMs - lobby.startedAtMs : 0;
-    const wavesCompleted = lobby.runtime?.getWavesCompleted() ?? 0;
+      "startedAtMs" in lobby.state ? nowMs - lobby.state.startedAtMs : 0;
+    const wavesCompleted =
+      this.getLobbyRuntime(lobby)?.getWavesCompleted() ?? 0;
     const message: ServerToClientMessage = {
       t: "game_over",
       gameDurationMs,
@@ -616,10 +631,7 @@ export class GameServer {
     }
 
     // Reset lobby back to pre-match state and destroy the finished runtime.
-    lobby.startedAtMs = null;
-    lobby.gameCompletedAtMs = null;
-    lobby.gameFailedAtMs = null;
-    lobby.runtime = null;
+    lobby.state = { kind: "waiting" };
 
     // A failed run should not keep players queued; each player must opt in again.
     lobby.playerClientIds.clear();
@@ -647,7 +659,7 @@ export class GameServer {
     }
 
     for (const lobby of this.matchLobbyByCode.values()) {
-      if (lobby.runtime === activeRuntime) {
+      if (this.getLobbyRuntime(lobby) === activeRuntime) {
         return false;
       }
     }
@@ -666,25 +678,20 @@ export class GameServer {
     return code;
   }
 
-  private resetLobbyRuntime(lobby: MatchLobby): void {
-    lobby.runtime = new GameInstanceRuntime(
-      this.gameConfig,
-      lobby.scopedNetwork,
-      { worldSeed: lobby.seed },
-    );
-    lobby.gameCompletedAtMs = null;
-    lobby.gameFailedAtMs = null;
+  private getLobbyRuntime(lobby: MatchLobby): GameInstanceRuntime | undefined {
+    return "runtime" in lobby.state ? lobby.state.runtime : undefined;
   }
 
   private migrateClientToLobbyRuntime(
     clientId: string,
     lobby: MatchLobby,
   ): void {
-    if (!lobby.runtime) {
+    const runtime = this.getLobbyRuntime(lobby);
+    if (!runtime) {
       return;
     }
 
-    if (this.activeRuntimeByClientId.get(clientId) === lobby.runtime) {
+    if (this.activeRuntimeByClientId.get(clientId) === runtime) {
       lobby.scopedNetwork.addClient(clientId);
       return;
     }
@@ -692,14 +699,14 @@ export class GameServer {
     const previousRuntime = this.getActiveRuntime(clientId);
     const playerName = previousRuntime.detachClient(clientId);
     lobby.scopedNetwork.addClient(clientId);
-    const playerId = lobby.runtime.connectReadyClient(clientId, playerName);
-    this.activeRuntimeByClientId.set(clientId, lobby.runtime);
+    const playerId = runtime.connectReadyClient(clientId, playerName);
+    this.activeRuntimeByClientId.set(clientId, runtime);
     this.networkServer.send(
       clientId,
       encodeServerToClientMessage({
         t: "welcome",
         entityId: playerId,
-        worldId: lobby.runtime.worldId,
+        worldId: runtime.worldId,
       }),
     );
   }
@@ -798,8 +805,10 @@ export class GameServer {
       playerCount: lobby.playerClientIds.size,
       maxPlayers: matchmakingConfig.maxPlayers,
       createdAtMs: lobby.createdAtMs,
-      countdownEndsAtMs: lobby.countdownEndsAtMs,
-      startedAtMs: lobby.startedAtMs,
+      countdownEndsAtMs:
+        lobby.state.kind === "countdown" ? lobby.state.endsAtMs : null,
+      startedAtMs:
+        "startedAtMs" in lobby.state ? lobby.state.startedAtMs : null,
       serverNowMs: nowMs,
     };
   }
@@ -828,7 +837,7 @@ export class GameServer {
       return true;
     }
     for (const lobby of this.matchLobbyByCode.values()) {
-      if (lobby.runtime?.hasPlayerName(playerName)) {
+      if (this.getLobbyRuntime(lobby)?.hasPlayerName(playerName)) {
         return true;
       }
     }

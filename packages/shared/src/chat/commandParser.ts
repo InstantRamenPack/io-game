@@ -6,29 +6,28 @@ export type ParsedChatCommand = {
 export function tokenizeChatCommandArguments(input: string): string[] | null {
   const tokens: string[] = [];
   let current = "";
-  let inQuotes = false;
-  let escaping = false;
+  let state: "text" | "quoted" | "escaped_text" | "escaped_quoted" = "text";
 
   for (let index = 0; index < input.length; index += 1) {
     const char = input[index] ?? "";
 
-    if (escaping) {
+    if (state === "escaped_text" || state === "escaped_quoted") {
       current += char;
-      escaping = false;
+      state = state === "escaped_quoted" ? "quoted" : "text";
       continue;
     }
 
     if (char === "\\") {
-      escaping = true;
+      state = state === "quoted" ? "escaped_quoted" : "escaped_text";
       continue;
     }
 
     if (char === '"') {
-      inQuotes = !inQuotes;
+      state = state === "quoted" ? "text" : "quoted";
       continue;
     }
 
-    if (!inQuotes && /\s/.test(char)) {
+    if (state === "text" && /\s/.test(char)) {
       if (current.length > 0) {
         tokens.push(current);
         current = "";
@@ -39,7 +38,7 @@ export function tokenizeChatCommandArguments(input: string): string[] | null {
     current += char;
   }
 
-  if (escaping || inQuotes) {
+  if (state !== "text") {
     return null;
   }
 

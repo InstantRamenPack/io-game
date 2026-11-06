@@ -36,22 +36,23 @@ describe("katana combo", () => {
     runtime.world.ensureSpatialIndex();
 
     const katana = new Katana();
-    const baseDamage = weaponContent.damage;
+    const baseDamage =
+      weaponContent.damage * target.getDamageReductionMultiplier();
     const stabDamage = baseDamage * (combo?.stabDamageMultiplier ?? 1);
 
     const hp0 = target.hp;
     expect(katana.hit(runtime.world, owner, 0)).toBe(true);
-    expect(hp0 - target.hp).toBe(baseDamage);
+    expect(hp0 - target.hp).toBeCloseTo(baseDamage);
 
     waitForKatanaCooldown(katana, runtime);
     const hp1 = target.hp;
     expect(katana.hit(runtime.world, owner, 0)).toBe(true);
-    expect(hp1 - target.hp).toBe(baseDamage);
+    expect(hp1 - target.hp).toBeCloseTo(baseDamage);
 
     waitForKatanaCooldown(katana, runtime);
     const hp2 = target.hp;
     expect(katana.hit(runtime.world, owner, 0)).toBe(true);
-    expect(hp2 - target.hp).toBe(stabDamage);
+    expect(hp2 - target.hp).toBeCloseTo(stabDamage);
   });
 
   test("resets to the opening sweep after the chain window expires without another attack", () => {
@@ -71,23 +72,24 @@ describe("katana combo", () => {
     runtime.world.ensureSpatialIndex();
 
     const katana = new Katana();
-    const baseDamage = weaponContent.damage;
+    const baseDamage =
+      weaponContent.damage * target.getDamageReductionMultiplier();
     const stabDamage = baseDamage * (combo?.stabDamageMultiplier ?? 1);
 
     const hp0 = target.hp;
     expect(katana.hit(runtime.world, owner, 0)).toBe(true);
-    expect(hp0 - target.hp).toBe(baseDamage);
+    expect(hp0 - target.hp).toBeCloseTo(baseDamage);
     waitForKatanaCooldown(katana, runtime);
 
     const hp1 = target.hp;
     expect(katana.hit(runtime.world, owner, 0)).toBe(true);
-    expect(hp1 - target.hp).toBe(baseDamage);
+    expect(hp1 - target.hp).toBeCloseTo(baseDamage);
     waitForKatanaCooldown(katana, runtime);
     runtime.world.tick += chainWindowTicks + 1;
 
     const hpBeforeThirdSwing = target.hp;
     expect(katana.hit(runtime.world, owner, 0)).toBe(true);
-    expect(hpBeforeThirdSwing - target.hp).toBe(baseDamage);
+    expect(hpBeforeThirdSwing - target.hp).toBeCloseTo(baseDamage);
     expect(hpBeforeThirdSwing - target.hp).not.toBe(stabDamage);
   });
 });

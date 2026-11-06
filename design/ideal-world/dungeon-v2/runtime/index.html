@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Dungeon runtime visuals</title>
+  <style>
+    body {
+      margin: 0;
+      background: #242a30;
+      color: #e2e1dc;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1400px;
+      margin: auto;
+      padding: 28px;
+    }
+    h1 {
+      margin: 0;
+    }
+    p {
+      max-width: 950px;
+      color: #c4c6c5;
+    }
+    a {
+      color: #d8bc94;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    figure {
+      margin: 0;
+      background: #30363d;
+      border: 1px solid #697078;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    figcaption {
+      padding: 10px 14px;
+    }
+    @media (max-width: 800px) {
+      section {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+  <main>
+    <h1>Dungeon runtime visuals</h1>
+    <p>
+      Native Pixi graphics with the simplified crypt palette, overhead props,
+      wall niches and room-specific ornament. These captures show the
+      implemented client rendering with an authoritative world snapshot.
+      Darkness is suppressed in the room views to show the art; the last capture
+      uses normal dungeon visibility.
+    </p>
+    <p>
+      <a href="browser-verification.json"
+        >Browser checks and rendering measurements</a
+      >
+    </p>
+    <section>
+      <figure>
+        <a href="dungeon_entrance.png"
+          ><img src="dungeon_entrance.png" alt="Entrance" loading="lazy"
+        /></a>
+        <figcaption>Entrance</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_combat.png"
+          ><img src="dungeon_combat.png" alt="Combat" loading="lazy"
+        /></a>
+        <figcaption>Combat</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_enemy_swarm.png"
+          ><img src="dungeon_enemy_swarm.png" alt="Ossuary" loading="lazy"
+        /></a>
+        <figcaption>Ossuary</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_treasure.png"
+          ><img src="dungeon_treasure.png" alt="Relic vault" loading="lazy"
+        /></a>
+        <figcaption>Relic vault</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_maze.png"
+          ><img src="dungeon_maze.png" alt="Maze" loading="lazy"
+        /></a>
+        <figcaption>Maze</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_trap.png"
+          ><img src="dungeon_trap.png" alt="Trap gallery" loading="lazy"
+        /></a>
+        <figcaption>Trap gallery</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_armory.png"
+          ><img src="dungeon_armory.png" alt="Armory" loading="lazy"
+        /></a>
+        <figcaption>Armory</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_mini_boss.png"
+          ><img src="dungeon_mini_boss.png" alt="Commander hall" loading="lazy"
+        /></a>
+        <figcaption>Commander hall</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_boss.png"
+          ><img src="dungeon_boss.png" alt="Boss sanctum" loading="lazy"
+        /></a>
+        <figcaption>Boss sanctum</figcaption>
+      </figure>
+      <figure>
+        <a href="dungeon_boss_visibility.png"
+          ><img
+            src="dungeon_boss_visibility.png"
+            alt="Normal dungeon visibility"
+            loading="lazy"
+        /></a>
+        <figcaption>Normal dungeon visibility</figcaption>
+      </figure>
+    </section>
+  </main>
+</html>

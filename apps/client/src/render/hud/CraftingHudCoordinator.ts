@@ -13,32 +13,32 @@ import type { PointerInput } from "@client/client/clientTypes.ts";
 import type { ResourceId } from "@shared/ids/ResourceId.ts";
 
 export class CraftingHudCoordinator {
-  private hoveredCraftItemTypeId: ResourceId | null = null;
-  private hoveredCraftPreview = false;
+  private hover:
+    | { kind: "none" }
+    | { kind: "recipe"; typeId: ResourceId; surface: "tile" | "preview" } = {
+    kind: "none",
+  };
 
   public getHoveredCraftItemTypeId(): ResourceId | null {
-    return this.hoveredCraftItemTypeId;
+    return this.hover.kind === "recipe" ? this.hover.typeId : null;
   }
 
   public isHoveredCraftPreview(): boolean {
-    return this.hoveredCraftPreview;
+    return this.hover.kind === "recipe" && this.hover.surface === "preview";
   }
 
   public open(state: HudInteractionState): void {
-    state.craftingMenuOpen = true;
+    state.craftingPanel = "open";
     state.previewedCraft = state.selectedCraft;
-    this.hoveredCraftItemTypeId = null;
-    this.hoveredCraftPreview = false;
+    this.hover = { kind: "none" };
   }
 
   public close(state: HudInteractionState): void {
-    state.craftingMenuOpen = false;
+    state.craftingPanel = "closed";
     state.previewedCraft = state.selectedCraft;
-    state.recycleHotbarIndex = null;
-    state.recycleChestIndex = null;
-    state.heldCraftOutputTypeId = null;
-    this.hoveredCraftItemTypeId = null;
-    this.hoveredCraftPreview = false;
+    state.recycleSelection = { kind: "empty" };
+    state.craftDrag = { kind: "idle" };
+    this.hover = { kind: "none" };
   }
 
   public reset(state: HudInteractionState): void {
@@ -50,7 +50,7 @@ export class CraftingHudCoordinator {
     delta: number,
     craftableTypeIds: readonly ResourceId[],
   ): boolean {
-    if (!state.craftingMenuOpen || delta === 0) {
+    if (!(state.craftingPanel === "open") || delta === 0) {
       return false;
     }
 
@@ -68,8 +68,7 @@ export class CraftingHudCoordinator {
       return false;
     }
 
-    this.hoveredCraftItemTypeId = null;
-    this.hoveredCraftPreview = false;
+    this.hover = { kind: "none" };
     state.selectedCraft = nextCraft;
     state.previewedCraft = nextCraft;
     return true;
@@ -83,7 +82,7 @@ export class CraftingHudCoordinator {
     hasNearbyCraftingStation: boolean;
   } {
     const hasNearbyStation = this.hasNearbyCraftingStation(selectors);
-    if (state.craftingMenuOpen && !hasNearbyStation) {
+    if (state.craftingPanel === "open" && !hasNearbyStation) {
       this.close(state);
       return { changed: true, hasNearbyCraftingStation: hasNearbyStation };
     }
@@ -102,7 +101,7 @@ export class CraftingHudCoordinator {
   }): boolean {
     const { state, pointer, getCraftAtPoint, getPreviewedCraftAtPoint } =
       options;
-    if (!state.craftingMenuOpen) {
+    if (!(state.craftingPanel === "open")) {
       return false;
     }
 
@@ -119,14 +118,20 @@ export class CraftingHudCoordinator {
     const nextHoveredCraftPreview =
       hoveredCraftTile === null && hoveredPreviewCraft !== null;
     if (
-      nextHoveredCraft === this.hoveredCraftItemTypeId &&
-      nextHoveredCraftPreview === this.hoveredCraftPreview
+      nextHoveredCraft === this.getHoveredCraftItemTypeId() &&
+      nextHoveredCraftPreview === this.isHoveredCraftPreview()
     ) {
       return true;
     }
 
-    this.hoveredCraftItemTypeId = nextHoveredCraft;
-    this.hoveredCraftPreview = nextHoveredCraftPreview;
+    this.hover =
+      nextHoveredCraft === null
+        ? { kind: "none" }
+        : {
+            kind: "recipe",
+            typeId: nextHoveredCraft,
+            surface: nextHoveredCraftPreview ? "preview" : "tile",
+          };
     state.previewedCraft = nextHoveredCraft ?? state.selectedCraft;
     return true;
   }
@@ -165,40 +170,35 @@ export class CraftingHudCoordinator {
     } = options;
 
     if (isRecycleButtonAtPoint(screenX, screenY)) {
+      const selection = state.recycleSelection;
       if (
-        state.recycleHotbarIndex !== null &&
-        canRecycleHotbarIndex(state.recycleHotbarIndex)
+        selection.kind === "hotbar" &&
+        canRecycleHotbarIndex(selection.index)
       ) {
-        queueRecycleHotbarIndex(state.recycleHotbarIndex);
-        state.recycleHotbarIndex = null;
-      } else if (state.recycleChestIndex !== null) {
-        queueRecycleChestIndex(state.recycleChestIndex);
-        state.recycleChestIndex = null;
+        queueRecycleHotbarIndex(selection.index);
+        state.recycleSelection = { kind: "empty" };
+      } else if (selection.kind === "chest") {
+        queueRecycleChestIndex(selection.index);
+        state.recycleSelection = { kind: "empty" };
       }
       return true;
     }
 
     if (isRecycleDropAtPoint(screenX, screenY)) {
-      if (
-        state.recycleHotbarIndex !== null ||
-        state.recycleChestIndex !== null
-      ) {
-        state.recycleHotbarIndex = null;
-        state.recycleChestIndex = null;
+      if (state.recycleSelection.kind !== "empty") {
+        state.recycleSelection = { kind: "empty" };
         return true;
       }
       const selectedIndex = getSelectedHotbarIndex();
-      if (canRecycleHotbarIndex(selectedIndex)) {
-        state.recycleHotbarIndex = selectedIndex;
-      }
+      if (canRecycleHotbarIndex(selectedIndex))
+        state.recycleSelection = { kind: "hotbar", index: selectedIndex };
       return true;
     }
 
     const clickedTab = getTabAtPoint(screenX, screenY);
     if (clickedTab) {
       state.craftingTab = clickedTab;
-      this.hoveredCraftItemTypeId = null;
-      this.hoveredCraftPreview = false;
+      this.hover = { kind: "none" };
       return true;
     }
 
@@ -207,15 +207,14 @@ export class CraftingHudCoordinator {
       return false;
     }
 
-    this.hoveredCraftItemTypeId = clickedCraft;
-    this.hoveredCraftPreview = false;
+    this.hover = { kind: "recipe", typeId: clickedCraft, surface: "tile" };
     state.selectedCraft = clickedCraft;
     state.previewedCraft = clickedCraft;
     if (canSubmitCraft(clickedCraft)) {
       if (shiftKey) {
         queueCraftItem(clickedCraft);
       } else {
-        state.heldCraftOutputTypeId = clickedCraft;
+        state.craftDrag = { kind: "dragging", typeId: clickedCraft };
       }
     }
     return true;
@@ -230,7 +229,7 @@ export class CraftingHudCoordinator {
   }): boolean {
     const { state, pointer, selectors, openCraftingMenu, queueBuildPlacement } =
       options;
-    if (state.craftingMenuOpen) {
+    if (state.craftingPanel === "open") {
       return true;
     }
 

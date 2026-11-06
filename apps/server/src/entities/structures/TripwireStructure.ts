@@ -10,12 +10,16 @@ import type { ResourceId } from "@shared/ids/ResourceId.ts";
 
 export class TripwireStructure extends DestructibleStructure {
   public static override readonly resourceName = "tripwire";
-  private triggered = false;
+  private trapState: "armed" | "triggered" = "armed";
   private readonly triggerQueryBuffer: Entity[] = [];
 
   public override tick(world: World): void {
     super.tick(world);
-    if (this.triggered || !this.alive || !world.entities.has(this.id)) {
+    if (
+      this.trapState === "triggered" ||
+      !this.alive ||
+      !world.entities.has(this.id)
+    ) {
       return;
     }
 
@@ -44,7 +48,7 @@ export class TripwireStructure extends DestructibleStructure {
       ) {
         continue;
       }
-      this.triggered = true;
+      this.trapState = "triggered";
       if (typeof trap.initialDamage === "number" && trap.initialDamage > 0) {
         new DamageEffect(trap.initialDamage).apply(world, this, candidate);
       }
