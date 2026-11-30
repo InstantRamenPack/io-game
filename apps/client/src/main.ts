@@ -20,12 +20,10 @@ import { getNearestPickup } from "@client/render/hud/pickupInteraction.ts";
 import { findNearestChest } from "@client/render/hud/chestInteraction.ts";
 import { hasNearbyCraftingStation } from "@client/render/hud/craftingStationInteraction.ts";
 import { getNearDamagedTower } from "@client/render/hud/towerRepairInteraction.ts";
+import { PeerGameConnection } from "@client/net/peer/PeerGameConnection.ts";
 import { parseDebugNetworkProfileName } from "@client/net/DebugNetworkSimulator.ts";
-import { GameConfig } from "@shared/config/GameConfig.ts";
-import {
-  ClientRuntimeConfigSchema,
-  type ClientRuntimeConfig,
-} from "@shared/config/ClientRuntimeConfig.ts";
+import { loadBrowserGameConfig } from "@client/config/loadBrowserGameConfig.ts";
+import { makeClientRuntimeConfig } from "@shared/config/ClientRuntimeConfig.ts";
 import { getItemContent } from "@shared/content/catalog.ts";
 import { getArmorStats } from "@shared/gameplay/rules/armorRules.ts";
 import type { ResourceId } from "@shared/ids/ResourceId.ts";
@@ -38,8 +36,11 @@ import type { ResourceId } from "@shared/ids/ResourceId.ts";
  * concern-specific modules under `apps/client/src/app`.
  */
 const elements = getAppElements();
-const gameConfig = new GameConfig();
+const gameConfig = loadBrowserGameConfig();
+const signalUrl = new URL("/signal", window.location.href);
+signalUrl.protocol = signalUrl.protocol === "https:" ? "wss:" : "ws:";
 const gameClient = new GameClient(gameConfig, {
+  openConnection: (url, options) => new PeerGameConnection(url, options),
   debugHitbox: DEBUG_HITBOX,
   debugInterpolationMode: DEBUG_INTERPOLATION_MODE,
 });
@@ -82,6 +83,7 @@ const deathController = createDeathController({
   sessionUiController,
 });
 const launchController = createLaunchController({
+  signalUrl: signalUrl.href,
   elements,
   gameClient,
   gameConfig,
@@ -256,35 +258,17 @@ gameClient.networkClient.onClose(() => inputRouter.reset());
 hydratePlayerNameInput(elements.playerNameInput);
 deathController.sync();
 
-void loadRuntimeConfig().then((runtimeConfig) => {
-  launchController.applyRuntimeConfig(runtimeConfig);
-  if (elements.gameRoot) {
-    const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProtocol}//${window.location.host}/ws`;
-    void gameClient
-      .initRenderer(elements.gameRoot)
-      .then(() => {
-        gameClient.startLobbyPreview(wsUrl);
-      })
-      .catch((error) => {
-        console.error("Failed to initialize lobby renderer:", error);
-      });
-  }
-  if (autoStartSession) {
-    window.setTimeout(() => elements.launchBtn?.click(), 0);
-  }
-});
-
-async function loadRuntimeConfig(): Promise<ClientRuntimeConfig> {
-  const response = await fetch("/runtime-config");
-  if (!response.ok) {
-    throw new Error("Unable to load runtime config.");
-  }
-  const parsed = ClientRuntimeConfigSchema.safeParse(await response.json());
-  if (!parsed.success) {
-    throw new Error("Invalid runtime config.");
-  }
-  return parsed.data;
+launchController.applyRuntimeConfig(makeClientRuntimeConfig(gameConfig));
+if (elements.gameRoot) {
+  void gameClient
+    .initRenderer(elements.gameRoot)
+    .then(() => gameClient.startLobbyPreview(signalUrl.href))
+    .catch((error) =>
+      console.error("Failed to initialize lobby renderer:", error),
+    );
+}
+if (autoStartSession) {
+  window.setTimeout(() => elements.launchBtn?.click(), 0);
 }
 
 declare global {

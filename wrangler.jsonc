@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "io-game",
+  "main": "./apps/cloudflare/index.ts",
+  "compatibility_date": "2026-11-30",
+  "routes": [{ "pattern": "io.rqmxn.dev", "custom_domain": true }],
+  "assets": {
+    "directory": "./apps/client/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/signal", "/healthz"],
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "LOBBY_DIRECTORY", "class_name": "LobbyDirectory" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LobbyDirectory"] }],
+}

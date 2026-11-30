@@ -4,6 +4,7 @@ import type {
   GameCompleteMessage,
   GameOverMessage,
   InputIntentMessage,
+  LobbyActionMessage,
   LobbyStateMessage,
   SpectateUpdateMessage,
 } from "@shared/net/protocol.ts";
@@ -19,24 +20,35 @@ import {
   type DebugNetworkProfileName,
 } from "@client/net/DebugNetworkSimulator.ts";
 
-type ConnectOptions = {
+export type ConnectOptions = {
   compatHash?: string;
   playerName?: string;
   preview?: boolean;
 };
 
-/**
- * Minimal browser WebSocket client for protocol messaging.
- * Wraps a browser socket with the shared message parsing helpers.
- */
+export type GameConnection = EventTarget & {
+  readonly readyState: number;
+  binaryType: BinaryType;
+  send(data: string | Uint8Array<ArrayBuffer>): void;
+  close(code?: number, reason?: string): void;
+  handleLobbyAction?(action: LobbyActionMessage): boolean;
+  receiveLobbyState?(state: LobbyStateMessage): void;
+};
+
+export type GameConnectionFactory = (
+  url: string,
+  options: ConnectOptions,
+) => GameConnection;
+
+/** Browser-side game protocol and network-simulation adapter. */
 export class WsClient {
   private state:
     | { kind: "disconnected" }
-    | { kind: "connecting" | "open"; socket: WebSocket } = {
+    | { kind: "connecting" | "open"; socket: GameConnection } = {
     kind: "disconnected",
   };
 
-  public get socket(): WebSocket | undefined {
+  public get socket(): GameConnection | undefined {
     return this.state.kind === "disconnected" ? undefined : this.state.socket;
   }
 
@@ -59,13 +71,22 @@ export class WsClient {
   private readonly validateSnapshotMessages =
     (import.meta as { env?: { DEV?: boolean } }).env?.DEV ?? false;
 
+  constructor(
+    private readonly openConnection: GameConnectionFactory = (url) =>
+      new WebSocket(url),
+  ) {}
+
   public connect(
     url: string,
     { playerName, preview, compatHash = COMPAT_HASH }: ConnectOptions = {},
   ): void {
     this.disconnect();
 
-    const socket = new WebSocket(url);
+    const socket = this.openConnection(url, {
+      playerName,
+      preview,
+      compatHash,
+    });
     socket.binaryType = "arraybuffer";
     this.state = { kind: "connecting", socket };
 
@@ -103,12 +124,15 @@ export class WsClient {
       }
     });
 
-    socket.addEventListener("message", (messageEvent) => {
+    socket.addEventListener("message", (event) => {
       if (this.socket !== socket) return;
+      const { data } = event as MessageEvent<unknown>;
       const payload =
-        messageEvent.data instanceof ArrayBuffer
-          ? new Uint8Array(messageEvent.data)
-          : String(messageEvent.data);
+        data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : data instanceof Uint8Array
+            ? data
+            : String(data);
       this.inboundNetworkSimulator.deliver(payload, (raw) => {
         if (this.socket === socket) this.handleRawServerMessage(raw);
       });
@@ -145,25 +169,24 @@ export class WsClient {
   }
 
   public joinLobby(): void {
-    this.sendRaw(encodeClientToServerMessage({ t: "lobby", action: "join" }));
+    this.sendLobbyAction({ t: "lobby", action: "join" });
   }
 
   public joinLobbyByCode(lobbyCode: string): void {
-    this.sendRaw(
-      encodeClientToServerMessage({
-        t: "lobby",
-        action: "joinByCode",
-        lobbyCode,
-      }),
-    );
+    this.sendLobbyAction({ t: "lobby", action: "joinByCode", lobbyCode });
   }
 
   public leaveLobby(): void {
-    this.sendRaw(encodeClientToServerMessage({ t: "lobby", action: "leave" }));
+    this.sendLobbyAction({ t: "lobby", action: "leave" });
   }
 
   public startLobby(): void {
-    this.sendRaw(encodeClientToServerMessage({ t: "lobby", action: "start" }));
+    this.sendLobbyAction({ t: "lobby", action: "start" });
+  }
+
+  private sendLobbyAction(action: LobbyActionMessage): void {
+    if (this.socket?.handleLobbyAction?.(action)) return;
+    this.sendRaw(encodeClientToServerMessage(action));
   }
 
   public setDebugNetworkProfile(
@@ -314,6 +337,7 @@ export class WsClient {
       for (const lobbyStateHandler of this.lobbyStateHandlers) {
         lobbyStateHandler(serverMessage);
       }
+      this.socket?.receiveLobbyState?.(serverMessage);
       return;
     }
 
