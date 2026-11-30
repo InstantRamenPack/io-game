@@ -29,8 +29,9 @@ import { WaveSystem } from "@server/systems/WaveSystem.ts";
 import { World } from "@server/world/World.ts";
 
 export class GameInstanceRuntime {
-  private static nextWorldId = 0;
-  public readonly worldId = String(GameInstanceRuntime.nextWorldId++);
+  public readonly worldId =
+    crypto.randomUUID?.() ??
+    Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
   public readonly world: World;
   public readonly snapshotManager: SnapshotManager;
   public readonly antiCheatValidator: AntiCheatValidator;

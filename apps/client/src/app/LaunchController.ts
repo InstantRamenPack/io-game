@@ -12,6 +12,7 @@ type LaunchController = {
 };
 
 type LaunchControllerOptions = {
+  signalUrl: string;
   elements: AppElements;
   gameClient: GameClient;
   gameConfig: GameConfig;
@@ -23,6 +24,7 @@ type LaunchControllerOptions = {
 };
 
 export function createLaunchController({
+  signalUrl,
   elements,
   gameClient,
   gameConfig,
@@ -93,15 +95,12 @@ export function createLaunchController({
     launch = attempt;
     applyGameplayShellState("connecting");
 
-    const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${wsProtocol}//${window.location.host}/ws`;
-
     void gameClient
       .initRenderer(elements.gameRoot)
       .then(() => {
         if (launch !== attempt) return;
         launch = { kind: "idle" };
-        gameClient.start(wsUrl, { playerName });
+        gameClient.start(signalUrl, { playerName });
       })
       .catch((error) => {
         if (launch !== attempt) return;

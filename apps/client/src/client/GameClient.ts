@@ -18,7 +18,7 @@ import {
   type InterpolationDebugFrame,
 } from "@client/net/Interpolator.ts";
 import { PixiWorldPresentationSink } from "@client/net/presentation/PixiWorldPresentationSink.ts";
-import { WsClient } from "@client/net/WsClient.ts";
+import { WsClient, type GameConnectionFactory } from "@client/net/WsClient.ts";
 import { PixiRenderer } from "@client/render/PixiRenderer.ts";
 import {
   getProjectileContent,
@@ -120,12 +120,13 @@ export class GameClient {
   constructor(
     gameConfig: GameConfig,
     options: {
+      openConnection?: GameConnectionFactory;
       debugHitbox?: boolean;
       debugInterpolationMode?: number;
     } = {},
   ) {
     this.gameConfig = gameConfig;
-    this.networkClient = new WsClient();
+    this.networkClient = new WsClient(options.openConnection);
     this.inputManager = new InputManager();
     this.renderer = new PixiRenderer(this.gameConfig.worldSize);
     this.presentationSink = new PixiWorldPresentationSink(

@@ -20,6 +20,7 @@ function parseIntegerEnv(name: string, fallback: number): number {
 
 const clientRoot = dirname(fileURLToPath(import.meta.url));
 const sharedRoot = resolve(clientRoot, "../../packages/shared/src");
+const serverRoot = resolve(clientRoot, "../server/src");
 const serverHost = process.env.VITE_HOST ?? "0.0.0.0";
 const serverPort = parseIntegerEnv("VITE_PORT", 5173);
 const backendTarget =
@@ -31,6 +32,7 @@ export default defineConfig({
     alias: {
       "@client": resolve(clientRoot, "src"),
       "@shared": sharedRoot,
+      "@server": serverRoot,
     },
   },
   server: {
@@ -38,25 +40,11 @@ export default defineConfig({
     port: serverPort,
     strictPort: true,
     fs: {
-      allow: [clientRoot, sharedRoot],
+      allow: [clientRoot, sharedRoot, serverRoot],
     },
     proxy: {
-      "/runtime-config": {
-        target: backendTarget,
-        changeOrigin: true,
-        secure: false,
-      },
-      "/healthz": {
-        target: backendTarget,
-        changeOrigin: true,
-        secure: false,
-      },
-      "/ws": {
-        target: backendTarget,
-        changeOrigin: true,
-        secure: false,
-        ws: true,
-      },
+      "/healthz": { target: backendTarget },
+      "/signal": { target: backendTarget, ws: true },
     },
   },
   build: {

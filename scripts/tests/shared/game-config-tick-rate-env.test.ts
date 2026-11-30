@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { GameConfig } from "@shared/config/GameConfig.ts";
 import { makeClientRuntimeConfig } from "@shared/config/ClientRuntimeConfig.ts";
 import { ClientRuntimeConfigSchema } from "@shared/config/ClientRuntimeConfig.ts";
@@ -52,12 +50,9 @@ describe("GameConfig TICK_RATE env override", () => {
     );
   });
 
-  test("Render deploys the server at 20 real-time TPS", () => {
-    const blueprint = readFileSync(
-      resolve(import.meta.dir, "../../../render.yaml"),
-      "utf8",
-    );
-    expect(blueprint).toMatch(/key: TICK_RATE\s+value: "20"/);
-    expect(blueprint).toMatch(/key: SIMULATION_SPEED_MULTIPLIER\s+value: "1"/);
+  test("the browser host defaults to 20 real-time TPS without runtime overrides", () => {
+    const config = GameConfig.load({});
+    expect(config.tickRate).toBe(20);
+    expect(config.simulationSpeedMultiplier).toBe(1);
   });
 });

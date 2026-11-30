@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+
 function parseIntegerEnv(name: string, fallback: number): number {
   const rawValue = process.env[name];
   if (rawValue === undefined) {
@@ -88,15 +90,20 @@ async function pipeOutput(
   }
 }
 
+// Vite serves the live frontend; Wrangler requires its configured asset directory.
+mkdirSync("apps/client/dist", { recursive: true });
 const serverProcess = spawnChild(
-  [bunExecutable, "run", "apps/server/index.ts"],
-  {
-    ...sharedEnv,
-    DISABLE_TLS: "1",
-    PORT: String(serverPort),
-    REQUIRE_CLIENT_DIST: "0",
-    ...(debugTickRate ? { TICK_RATE: debugTickRate } : {}),
-  },
+  [
+    bunExecutable,
+    "run",
+    "wrangler",
+    "dev",
+    "--ip",
+    "127.0.0.1",
+    "--port",
+    String(serverPort),
+  ],
+  sharedEnv,
 );
 const clientProcess = spawnChild(
   [
@@ -111,6 +118,11 @@ const clientProcess = spawnChild(
     VITE_BACKEND_TARGET: backendTarget,
     VITE_HOST: clientHost,
     VITE_PORT: String(clientPort),
+    VITE_TICK_RATE: debugTickRate,
+    VITE_SIMULATION_SPEED_MULTIPLIER:
+      process.env.SIMULATION_SPEED_MULTIPLIER ??
+      process.env.SIMULATION_SPEED ??
+      process.env.DEBUG_SIMULATION_SPEED,
     ...(enableDebugHitbox ? { VITE_DEBUG_HITBOX: "1" } : {}),
     ...(debugInterpolationMode
       ? { VITE_DEBUG_INTERPOLATION: debugInterpolationMode }

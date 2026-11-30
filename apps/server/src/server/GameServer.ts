@@ -52,6 +52,7 @@ export class GameServer {
   private readonly gameConfig: GameConfig;
   private readonly clock: TickClock;
   private readonly enableMatchmaking: boolean;
+  private readonly getPeerLobbyCode?: (clientId: string) => string | undefined;
   private readonly playgroundRuntime: GameInstanceRuntime;
   private readonly clientStateById = new Map<
     string,
@@ -69,12 +70,16 @@ export class GameServer {
   constructor(
     gameConfig: GameConfig,
     networkServer: NetworkServerLike,
-    options: { enableMatchmaking?: boolean } = {},
+    options: {
+      enableMatchmaking?: boolean;
+      getPeerLobbyCode?: (clientId: string) => string | undefined;
+    } = {},
   ) {
     bootstrapTypeRegistries();
     this.gameConfig = gameConfig;
     this.networkServer = networkServer;
     this.enableMatchmaking = options.enableMatchmaking ?? true;
+    this.getPeerLobbyCode = options.getPeerLobbyCode;
     this.playgroundRuntime = new GameInstanceRuntime(
       gameConfig,
       networkServer,
@@ -180,6 +185,14 @@ export class GameServer {
       return;
     }
 
+    if (
+      clientMessage.t === "lobby" &&
+      clientMessage.action !== "leave" &&
+      this.getPeerLobbyCode?.(clientId) !== undefined
+    ) {
+      return;
+    }
+
     switch (clientMessage.t) {
       case "hello":
         void this.handleHello(clientId, clientMessage);
@@ -272,7 +285,27 @@ export class GameServer {
       return;
     }
 
-    if (helloMessage.preview === true) {
+    const peerLobbyCode = this.getPeerLobbyCode?.(clientId);
+    const peerLobby = peerLobbyCode
+      ? this.matchLobbyByCode.get(peerLobbyCode)
+      : undefined;
+    if (
+      peerLobbyCode &&
+      (!peerLobby ||
+        peerLobby.playerClientIds.size >= matchmakingConfig.maxPlayers)
+    ) {
+      this.networkServer.send(
+        clientId,
+        encodeServerToClientMessage({
+          t: "error",
+          message: "lobby_unavailable",
+        }),
+      );
+      this.networkServer.disconnect(clientId, "lobby_unavailable");
+      return;
+    }
+
+    if (helloMessage.preview === true && !peerLobby) {
       this.playgroundRuntime.connectPreviewClient(clientId);
       this.clientStateById.set(clientId, "preview");
       this.networkServer.send(
@@ -330,7 +363,9 @@ export class GameServer {
         worldId: this.playgroundRuntime.worldId,
       }),
     );
-    if (this.enableMatchmaking) {
+    if (peerLobby) {
+      this.assignClientToLobby(clientId, peerLobby, Date.now());
+    } else if (this.enableMatchmaking) {
       this.sendLobbyState(clientId);
     }
   }

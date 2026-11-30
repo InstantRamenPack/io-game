@@ -11,10 +11,10 @@ import {
 } from "@shared/net/protocol.ts";
 import { FakeNetworkServer } from "@tests/helpers/fakeNetwork.ts";
 
-function harness() {
+function harness(getPeerLobbyCode?: (id: string) => string | undefined) {
   const network = new FakeNetworkServer();
   const config = new GameConfig();
-  const server = new GameServer(config, network);
+  const server = new GameServer(config, network, { getPeerLobbyCode });
   const internal = server as unknown as {
     handleRawMessage(id: string, payload: Uint8Array): void;
     activeRuntimeByClientId: Map<string, GameInstanceRuntime>;
@@ -146,4 +146,33 @@ test("failed matches release queue membership and permit an explicit rejoin", ()
   expect(h.lobby("alpha").startedAtMs).toBeNull();
   expect(h.runtime("alpha").world.kind).toBe("lobby");
   expect(h.runtime("alpha").getPlayerName("alpha")).toBe("alpha");
+});
+
+test("the host admits peers only to their assigned lobby and owns match start", () => {
+  const assigned = new Map([
+    ["bravo", "ABCDE"],
+    ["charlie", "MISSING"],
+  ]);
+  const h = harness((id) => assigned.get(id));
+  h.connect("alpha");
+  h.send("alpha", { t: "lobby", action: "joinByCode", lobbyCode: "ABCDE" });
+
+  h.connect("bravo");
+  expect(h.lobby("bravo")).toMatchObject({
+    lobbyCode: "ABCDE",
+    playerCount: 2,
+    isHost: false,
+  });
+  h.send("bravo", { t: "lobby", action: "joinByCode", lobbyCode: "FGHJK" });
+  h.send("bravo", { t: "lobby", action: "start" });
+  expect(h.lobby("bravo").lobbyCode).toBe("ABCDE");
+  expect(h.lobby("alpha").startedAtMs).toBeNull();
+
+  h.connect("charlie");
+  expect(h.messages("charlie")).toEqual([
+    { t: "error", message: "lobby_unavailable" },
+  ]);
+  h.send("alpha", { t: "lobby", action: "start" });
+  expect(h.runtime("bravo")).toBe(h.runtime("alpha"));
+  expect(h.runtime("bravo").world.kind).toBe("gameplay");
 });

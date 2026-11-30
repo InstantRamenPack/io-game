@@ -28,9 +28,11 @@ export class GameConfig {
    * Creates a config instance from the shared JSON-backed defaults.
    * @returns Loaded runtime configuration.
    */
-  public static load(): GameConfig {
+  public static load(
+    env: Record<string, string | undefined> = process.env,
+  ): GameConfig {
     const config = new GameConfig();
-    const envTickRate = process.env.TICK_RATE ?? process.env.DEBUG_TICK_RATE;
+    const envTickRate = env.TICK_RATE ?? env.DEBUG_TICK_RATE;
     if (envTickRate !== undefined) {
       const parsedTickRate = Number(envTickRate);
       if (!Number.isFinite(parsedTickRate) || parsedTickRate <= 0) {
@@ -41,9 +43,9 @@ export class GameConfig {
       config.tickRate = parsedTickRate;
     }
     const envSimulationSpeed =
-      process.env.SIMULATION_SPEED_MULTIPLIER ??
-      process.env.SIMULATION_SPEED ??
-      process.env.DEBUG_SIMULATION_SPEED;
+      env.SIMULATION_SPEED_MULTIPLIER ??
+      env.SIMULATION_SPEED ??
+      env.DEBUG_SIMULATION_SPEED;
     if (envSimulationSpeed !== undefined) {
       const parsedSimulationSpeed = Number(envSimulationSpeed);
       if (

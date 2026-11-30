@@ -146,7 +146,8 @@ export class ChatService {
  * Empty or missing config keeps chat unmodified.
  */
 function parseBlockedTermsFromEnv(): readonly string[] {
-  const configured = process.env.CHAT_FILTER_TERMS;
+  const configured =
+    typeof process === "undefined" ? undefined : process.env.CHAT_FILTER_TERMS;
   if (!configured) {
     return [];
   }
