@@ -790,7 +790,12 @@ function createSector(
         "epic",
       ),
     );
-    addMilitaryFence(structures, center, 960, 720);
+    structures.push(
+      spawn("structure:fence_h", center.x, center.y - 360),
+      spawn("structure:fence_h", center.x, center.y + 360),
+      spawn("structure:fence_v", center.x - 480, center.y),
+      spawn("structure:fence_v", center.x + 480, center.y),
+    );
     addFeature(
       features,
       markers,

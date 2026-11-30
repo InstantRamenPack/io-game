@@ -201,6 +201,21 @@ function hasPlayerRoute(
   );
 }
 
+test("extraction retains horizontal and vertical interior barriers after overlap pruning", () => {
+  for (let seed = 0; seed < 64; seed++) {
+    const layout = generateProceduralWorldLayout(seed);
+    const sector = layout.sectors.find(
+      (s) => s.id === layout.extractionSectorId,
+    )!;
+    for (const typeId of ["structure:fence_h", "structure:fence_v"]) {
+      expect(
+        sector.structures.filter((s) => s.typeId === typeId && !s.label),
+        `seed ${seed}: ${typeId}`,
+      ).toHaveLength(2);
+    }
+  }
+});
+
 test("a full-size player can enter each fortified village and reach extraction or its loot", () => {
   for (const seed of [0, 1, 2, 7, 19, 42, 1337, 1338, 7331]) {
     const layout = generateProceduralWorldLayout(seed);
