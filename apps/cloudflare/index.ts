@@ -213,7 +213,7 @@ export class LobbyDirectory {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ ttl: TURN_TTL_SECONDS }),
-          redirect: "error",
+          redirect: "manual",
           signal: AbortSignal.timeout(TURN_TIMEOUT_MS),
         },
       );
