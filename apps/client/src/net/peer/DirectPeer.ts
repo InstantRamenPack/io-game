@@ -1,5 +1,12 @@
-const ICE_SERVERS = [{ urls: "stun:stun.cloudflare.com:3478" }];
+import type { TurnCredentials } from "@shared/net/peerSignaling.ts";
+
+const STUN_URL = "stun:stun.cloudflare.com:3478";
+const TURN_URLS = [
+  "turn:turn.cloudflare.com:3478?transport=udp",
+  "turns:turn.cloudflare.com:443?transport=tcp",
+];
 const ICE_GATHER_TIMEOUT_MS = 3000;
+const TURN_ICE_GATHER_TIMEOUT_MS = 5000;
 const HEARTBEAT_INTERVAL_MS = 2_000;
 const PEER_IDLE_TIMEOUT_MS = 10_000;
 const HEARTBEAT = 2;
@@ -9,9 +16,8 @@ const MAX_MESSAGE_BYTES = 1024 * 1024;
 const MAX_BUFFERED_BYTES = 2 * MAX_MESSAGE_BYTES;
 
 export class DirectPeer {
-  private readonly connection = new RTCPeerConnection({
-    iceServers: ICE_SERVERS,
-  });
+  private readonly connection: RTCPeerConnection;
+  private readonly iceGatherTimeoutMs: number;
   private channel?: RTCDataChannel;
   private chunks: Uint8Array[] = [];
   private receivedBytes = 0;
@@ -23,7 +29,14 @@ export class DirectPeer {
     private readonly onOpen: () => void,
     private readonly onMessage: (data: Uint8Array<ArrayBuffer>) => void,
     private readonly onClose: () => void,
+    turn?: TurnCredentials,
   ) {
+    const iceServers: RTCIceServer[] = [{ urls: STUN_URL }];
+    if (turn) iceServers.push({ urls: TURN_URLS, ...turn });
+    this.iceGatherTimeoutMs = turn
+      ? TURN_ICE_GATHER_TIMEOUT_MS
+      : ICE_GATHER_TIMEOUT_MS;
+    this.connection = new RTCPeerConnection({ iceServers });
     this.connection.addEventListener("datachannel", ({ channel }) => {
       if (this.channel || channel.label !== "game") {
         channel.close();
@@ -176,7 +189,7 @@ export class DirectPeer {
         const check = () => {
           if (this.connection.iceGatheringState === "complete") finish();
         };
-        const timer = setTimeout(finish, ICE_GATHER_TIMEOUT_MS);
+        const timer = setTimeout(finish, this.iceGatherTimeoutMs);
         this.connection.addEventListener("icegatheringstatechange", check);
       });
     }

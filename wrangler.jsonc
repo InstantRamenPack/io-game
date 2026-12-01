@@ -9,6 +9,18 @@
     "binding": "ASSETS",
     "run_worker_first": ["/signal", "/healthz"],
   },
+  "ratelimits": [
+    {
+      "name": "TURN_CLIENT_LIMIT",
+      "namespace_id": "119301",
+      "simple": { "limit": 24, "period": 60 },
+    },
+    {
+      "name": "TURN_TOTAL_LIMIT",
+      "namespace_id": "119302",
+      "simple": { "limit": 240, "period": 60 },
+    },
+  ],
   "durable_objects": {
     "bindings": [{ "name": "LOBBY_DIRECTORY", "class_name": "LobbyDirectory" }],
   },

@@ -9,7 +9,14 @@ const code = z
 const id = z.uuid();
 const sdp = z.string().min(1).max(20_000);
 
+export const TurnCredentials = z.strictObject({
+  username: z.string().min(1).max(256),
+  credential: z.string().min(1).max(256),
+});
+export type TurnCredentials = z.infer<typeof TurnCredentials>;
+
 export const DirectoryRequest = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("enableTurn") }),
   z.strictObject({ type: z.literal("join"), code: code.optional() }),
   z.strictObject({ type: z.literal("availability"), open: z.boolean() }),
   z.strictObject({ type: z.literal("offer"), sdp }),
@@ -19,8 +26,17 @@ export const DirectoryRequest = z.discriminatedUnion("type", [
 
 export const DirectoryResponse = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("host"), code }),
-  z.strictObject({ type: z.literal("guest"), code }),
-  z.strictObject({ type: z.literal("offer"), guest: id, sdp }),
+  z.strictObject({
+    type: z.literal("guest"),
+    code,
+    turn: TurnCredentials.optional(),
+  }),
+  z.strictObject({
+    type: z.literal("offer"),
+    guest: id,
+    sdp,
+    turn: TurnCredentials.optional(),
+  }),
   z.strictObject({ type: z.literal("answer"), sdp }),
   z.strictObject({ type: z.literal("error"), message: z.string().max(120) }),
 ]);

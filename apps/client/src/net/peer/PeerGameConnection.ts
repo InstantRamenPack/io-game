@@ -11,6 +11,7 @@ import {
   DirectoryRequest,
   DirectoryResponse,
   parseSignal,
+  type TurnCredentials,
 } from "@shared/net/peerSignaling.ts";
 import { DirectPeer } from "@client/net/peer/DirectPeer.ts";
 import type { ConnectOptions, GameConnection } from "@client/net/WsClient.ts";
@@ -115,11 +116,15 @@ export class PeerGameConnection extends EventTarget implements GameConnection {
     this.timeout = setTimeout(() => {
       this.joinFailed(
         this.room?.role === "guest"
-          ? "Could not connect directly to the lobby host."
+          ? "Could not connect to the lobby host."
           : "The lobby directory did not respond.",
       );
     }, CONNECT_TIMEOUT_MS);
-    socket.addEventListener("open", () => this.sendSignal(request.data));
+    socket.addEventListener("open", () => {
+      if (this.signal !== socket) return;
+      this.sendSignal({ type: "enableTurn" });
+      this.sendSignal(request.data);
+    });
     socket.addEventListener("message", ({ data }) => {
       if (this.signal !== socket) return;
       const message = DirectoryResponse.safeParse(parseSignal(data));
@@ -173,21 +178,29 @@ export class PeerGameConnection extends EventTarget implements GameConnection {
         ),
       );
     } else if (message.type === "guest" && !this.room) {
-      await this.connectToHost(message.code);
+      await this.connectToHost(message.code, message.turn);
     } else if (message.type === "offer" && this.room?.role === "host") {
-      await this.connectGuest(this.room, message.guest, message.sdp);
+      await this.connectGuest(
+        this.room,
+        message.guest,
+        message.sdp,
+        message.turn,
+      );
     } else if (message.type === "answer" && this.room?.role === "guest") {
       const room = this.room;
       try {
         await room.peer.acceptAnswer(message.sdp);
       } catch {
         if (this.room === room)
-          this.joinFailed("Could not connect directly to the lobby host.");
+          this.joinFailed("Could not connect to the lobby host.");
       }
     }
   }
 
-  private async connectToHost(code: string): Promise<void> {
+  private async connectToHost(
+    code: string,
+    turn?: TurnCredentials,
+  ): Promise<void> {
     let room: GuestRoom | undefined;
     try {
       const peer = new DirectPeer(
@@ -218,9 +231,10 @@ export class PeerGameConnection extends EventTarget implements GameConnection {
           this.joinFailed(
             room.active
               ? "The lobby host disconnected."
-              : "Could not connect directly to the lobby host.",
+              : "Could not connect to the lobby host.",
           );
         },
+        turn,
       );
       room = { role: "guest", code, peer, active: false };
       this.room = room;
@@ -228,7 +242,7 @@ export class PeerGameConnection extends EventTarget implements GameConnection {
       if (this.room === room) this.sendSignal({ type: "offer", sdp });
     } catch {
       if (this.room === room && this.timeout !== undefined) {
-        this.joinFailed("Could not connect directly to the lobby host.");
+        this.joinFailed("Could not connect to the lobby host.");
       }
     }
   }
@@ -237,6 +251,7 @@ export class PeerGameConnection extends EventTarget implements GameConnection {
     room: HostRoom,
     guest: string,
     offer: string,
+    turn?: TurnCredentials,
   ): Promise<void> {
     if (
       room.peers.size >= matchmakingConfig.maxPlayers - 1 ||
@@ -265,6 +280,7 @@ export class PeerGameConnection extends EventTarget implements GameConnection {
           room.peers.delete(guest);
           if (endpoint) this.detach(endpoint);
         },
+        turn,
       );
     } catch {
       clearTimeout(timer);
